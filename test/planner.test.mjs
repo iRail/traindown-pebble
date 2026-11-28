@@ -29,6 +29,20 @@ test('canceled connecting train marks the entire journey canceled', () => {
 
 const route = { from: 'Gent-Sint-Pieters', to: 'Brussel-Centraal' };
 
+test('the phone planner accepts another network without replacing its Belgian default', async () => {
+  const dataUrl = 'https://irail.github.io/traindown-pebble/fi-rail/manifest.jsonld';
+  const query = createPhonePlanner({ dataUrl, makePlanner: options => {
+    assert.equal(options.dataUrl, dataUrl);
+    return { init: async () => {}, refreshRealtime: async () => [], connections: async input => {
+      assert.equal(input.from, 'Helsinki');
+      assert.equal(input.to, 'Tampere');
+      return [fixture()];
+    } };
+  } });
+  assert.equal((await query({ from: 'Helsinki', to: 'Tampere' })).journeys.length, 1);
+  assert.equal(DATA_URL, 'https://irail.github.io/iRail-cdn/manifest.jsonld');
+});
+
 test('phone initializes once, reuses its planner and refreshes real-time data on demand', async () => {
   let clock = 1794304800000, inits = 0, refreshes = 0;
   const query = createPhonePlanner({ now: () => clock, makePlanner: (options) => {

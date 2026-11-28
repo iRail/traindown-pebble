@@ -1,5 +1,6 @@
 #include "detail.h"
 #include "stations.h"
+#include "time-format.h"
 
 #define COMMAND_DETAILS 4
 #define MAX_LEGS 6    // keep in sync with src/pkjs/transport.js
@@ -72,11 +73,6 @@ static int item_height(const Metrics *m, ItemKind kind) {
     case ItemArrive: return m->line1 + m->line + m->gap;
     default: return m->stop;
   }
-}
-
-static void clock_text(uint32_t timestamp, char *buffer, size_t size) {
-  time_t value = timestamp;
-  strftime(buffer, size, "%H:%M", localtime(&value));
 }
 
 static void text(GContext *ctx, const char *string, const char *font, int x, int y, int w, int h, GColor color) {

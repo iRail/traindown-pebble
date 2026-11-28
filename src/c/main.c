@@ -1,6 +1,7 @@
 #include <pebble.h>
 #include "detail.h"
 #include "stations.h"
+#include "time-format.h"
 
 #define MAX_TRAINS 6
 #define MAX_LAYOVERS 4
@@ -66,19 +67,6 @@ static void draw_fit(GContext *ctx, const char *text, const char *big, const cha
 static int text_width(const char *text, const char *font) {
   return graphics_text_layout_get_content_size(text, fonts_get_system_font(font), GRect(0, 0, 500, 60),
                                                GTextOverflowModeFill, GTextAlignmentLeft).w;
-}
-
-static void clock_text(uint32_t timestamp, char *buffer, size_t size) {
-  time_t value = timestamp;
-  strftime(buffer, size, "%H:%M", localtime(&value));
-}
-
-// Whole seconds until departure as "5h 13m 30s"; leading zero units are omitted.
-static void countdown_text(int32_t remaining, char *buffer, size_t size) {
-  long hours = remaining / 3600, minutes = (remaining % 3600) / 60, seconds = remaining % 60;
-  if (hours) snprintf(buffer, size, "%ldh %ldm %lds", hours, minutes, seconds);
-  else if (minutes) snprintf(buffer, size, "%ldm %lds", minutes, seconds);
-  else snprintf(buffer, size, "%lds", seconds);
 }
 
 // A delay in seconds as "4 min" or, from an hour up, "1h 05m". Rounded up to whole minutes.

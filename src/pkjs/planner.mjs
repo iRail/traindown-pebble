@@ -11,7 +11,7 @@ function feedUpdated(statuses) {
     status.timestamp > 0 ? status.timestamp * 1000 : status.publishedAt || 0)) / 1000);
 }
 
-export function createPhonePlanner({ makePlanner = createPlanner, fetcher = globalThis.fetch,
+export function createPhonePlanner({ dataUrl = DATA_URL, makePlanner = createPlanner, fetcher = globalThis.fetch,
                                      now = Date.now, timeoutMs = 45000 } = {}) {
   let planner, initialized = null, refreshed = null, updated = 0, activeController;
   let queue = Promise.resolve();
@@ -47,7 +47,7 @@ export function createPhonePlanner({ makePlanner = createPlanner, fetcher = glob
     try {
       let needsRefresh;
       const initial = await timed(async () => {
-        if (!planner) planner = makePlanner({ dataUrl: DATA_URL, cacheBytes: 16 * 1024 * 1024, fetch: fetchData });
+        if (!planner) planner = makePlanner({ dataUrl, cacheBytes: 16 * 1024 * 1024, fetch: fetchData });
         if (initialized === null || now() - initialized >= 6 * 3600 * 1000) {
           // init() otherwise waits for real-time data too. A new timetable resets its overlay.
           initialized = refreshed = null;

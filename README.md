@@ -2,7 +2,7 @@
 
 A train countdown app inspired by [iRail Traindown](https://github.com/iRail/fitbit-traindown) and NextTrain. One installable bundle supports **Flint (Pebble 2 Duo, 144 × 168 monochrome)**, **Emery (Pebble Time 2, 200 × 228 color)** and **Chalk (Pebble Time Round, 180 × 180 round color)** and **Gabbro (Pebble Round 2, 260 × 260 round color)**. The Time 2 uses a larger countdown and color indicators alongside the text labels for delays, cancellations and cached data. The line from your departure station to the destination, with a ring for each change, runs down the left of every screen; on the round watches it follows the curve of the screen and every row of text is fitted to the circle, with the route sharing the arrival line and the journey number and update time in the narrow bottom.
 
-**Journey planning runs on your phone inside the Pebble app. No hosted backend or separate phone app is required.** The companion includes `@irail/planner` 0.1.3, downloads timetables and real-time updates directly from iRail's CDN, computes journeys locally, and sends compact results to the native C watch interface.
+**Journey planning runs on your phone inside the Pebble app. No hosted backend or separate phone app is required.** The companion includes `@irail/planner` 0.2.0, downloads timetables and real-time updates directly from iRail's CDN, computes journeys locally, and sends compact results to the native C watch interface.
 
 ## Features
 
@@ -131,6 +131,8 @@ pebble build
 
 Tests cover delay conversion, cancellation propagation, timetable-first planning, real-time freshness and failure recovery, route changes during refreshes, atomic phone message ordering, route reversal, UTF-8 buffer limits, and the iOS fetch fallback's JSON decoding, HTTP status and cancellation behavior.
 
+The timezone checks compile the same clock/countdown helpers used by the watch (a C compiler such as `cc` is required). They send Finnish departures through the phone's message transport and check UTC, Brussels, Helsinki and New York clock labels, midnight, both daylight-saving transitions, delays and intermediate-stop times. Messages always contain UTC epoch seconds with delays applied once. Board and overview clocks use the watch's timezone; the countdown is the difference between UTC instants, independent of the phone or railway timezone.
+
 On Android, PebbleKit JS runs in a Chromium WebView. On iPhone, it runs in JavaScriptCore; the companion supplies missing web APIs and uses Pebble Core's XMLHttpRequest bridge when native `fetch` is unavailable. The bundle targets Chromium 100+ and Safari 15+, uses Apache Arrow's browser build, and runs without Web Workers or Node.js APIs.
 
 To exercise the actual bundled companion in Chromium against the live iRail CDN, install a Playwright Chromium browser (`npx playwright-core install chromium`) or set `CHROMIUM_PATH` to an existing Chromium executable, then run:
@@ -140,6 +142,16 @@ npm run test:browser
 ```
 
 This test simulates the Pebble bridge, computes real journeys inside the browser, and holds the real-time response until the first board and its trip details arrive. It also checks settings changes, an explicit real-time refresh, and retaining the preview when a refresh fails. It reports initial and repeat preview timing and download volume in `build/browser-smoke.json`. Network errors logged during the deliberately failed refresh are expected.
+
+To check Belgium and the published Dutch, French and Finnish datasets with the phone planner and watch message transport:
+
+```sh
+npm run test:countries
+```
+
+This opt-in live check bundles the production phone runtime, planner adapter and transport, loads the published manifests, and verifies timetable previews, realtime matches, journeys, trip details and unchanged UTC timestamps in Chromium and the simulated iOS XHR bridge. It repeats Finland with the browser in New York's timezone. Results and failures are written to `build/country-smoke.json`. A feed outage or rate limit fails the check. Use `-- --network fi-rail`, `-- --browser-only` or `-- --ios-only` to narrow a run. This tests the underlying companion path with a selected manifest; the production settings and embedded station picker still default to Belgium.
+
+Known provider constraint: OVapi's Dutch realtime endpoint does not send CORS headers, so its live refresh fails in a standard browser even though the timetable preview works. The native XHR bridge can read it; the companion identifies itself with a User-Agent as requested by OVapi. `npm run test:countries -- --ios-only` checks all four countries through that bridge. A CORS-enabled relay or physical Android verification is needed before claiming Dutch realtime works in Android's WebView. The strict browser check deliberately reports this failure.
 
 To check bundle startup and settings generation without browser globals, run the simulated iOS bridge after building:
 

@@ -19,8 +19,8 @@ const context = vm.createContext({
     openURL: url => { configUrl = url; },
     sendAppMessage: (msg, ok) => { messages.push(msg); setTimeout(ok, 1); }
   },
-  fetchBytes: async (url, method) => {
-    const response = await fetch(url, { method });
+  fetchBytes: async (url, method, headers) => {
+    const response = await fetch(url, { method, headers });
     return { status: response.status, headers: Object.fromEntries(response.headers),
       body: Buffer.from(await response.arrayBuffer()).toString('base64') };
   }
@@ -29,12 +29,13 @@ vm.runInContext(`
   globalThis.window = globalThis;
   delete Uint8Array.fromBase64;
   globalThis.XMLHttpRequest = class {
-    open(method, url) { this.method = method; this.url = url; }
+    open(method, url) { this.method = method; this.url = url; this.requestHeaders = {}; }
+    setRequestHeader(key, value) { this.requestHeaders[key] = value; }
     abort() { this.onabort(); }
     getResponseHeader(key) { return this.headers[key.toLowerCase()] ?? null; }
     async send() {
       try {
-        const reply = await fetchBytes(this.url, this.method);
+        const reply = await fetchBytes(this.url, this.method, this.requestHeaders);
         this.status = reply.status;
         this.headers = reply.headers;
         this.response = Uint8Array.fromBase64(reply.body);

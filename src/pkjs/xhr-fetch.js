@@ -17,6 +17,11 @@ module.exports = function fetchWithXHR(input, { method = 'GET', signal, headers 
     if (signal?.aborted) return fail(abortError());
     xhr.open(method, url);
     xhr.responseType = 'arraybuffer';
+    // The native iOS bridge can identify this app to public feed providers.
+    // OVapi explicitly requests an identifying User-Agent for anonymous access.
+    if (!Object.keys(headers).some(key => key.toLowerCase() === 'user-agent')) {
+      xhr.setRequestHeader('User-Agent', 'Traindown (+https://github.com/iRail/traindown-pebble)');
+    }
     for (const [key, value] of Object.entries(headers)) xhr.setRequestHeader(key, value);
     xhr.onload = () => {
       cleanup();
