@@ -1,0 +1,49 @@
+{
+  "identityBase": "https://pietercolpaert.github.io/pebble/id",
+  "networks": [
+    {
+      "id": "be-sncb",
+      "name": "Belgium · SNCB/NMBS",
+      "country": "BE",
+      "manifest": "https://irail.github.io/iRail-cdn/manifest.jsonld",
+      "documentation": "https://github.com/iRail/iRail-cdn"
+    },
+    {
+      "id": "nl-rail",
+      "sourceId": "nl.rail",
+      "name": "Netherlands · NS and regional rail",
+      "country": "NL",
+      "timeZone": "Europe/Amsterdam",
+      "gtfs": "https://gtfs.ovapi.nl/nl/gtfs-nl.zip",
+      "tripUpdates": "https://gtfs.ovapi.nl/nl/trainUpdates.pb",
+      "license": "https://gtfs.ovapi.nl/README",
+      "rights": "OVapi / NDOV and the contributing operators; see the feed README for source licences.",
+      "documentation": "https://gtfs.ovapi.nl/README"
+    },
+    {
+      "id": "fr-sncf",
+      "sourceId": "fr.sncf",
+      "name": "France · SNCF TGV, Intercités and TER",
+      "country": "FR",
+      "timeZone": "Europe/Paris",
+      "gtfs": "https://eu.ftp.opendatasoft.com/sncf/plandata/Export_OpenData_SNCF_GTFS_NewTripId.zip",
+      "tripUpdates": "https://proxy.transport.data.gouv.fr/resource/sncf-gtfs-rt-trip-updates",
+      "license": "https://opendatacommons.org/licenses/odbl/1-0/",
+      "rights": "SNCF Voyageurs; ODbL and SNCF's particular conditions of use apply. Realtime coverage varies for TER; see the source dataset.",
+      "documentation": "https://transport.data.gouv.fr/datasets/horaires-sncf"
+    },
+    {
+      "id": "fi-rail",
+      "sourceId": "fi.digitraffic",
+      "name": "Finland · Passenger rail",
+      "country": "FI",
+      "timeZone": "Europe/Helsinki",
+      "gtfs": "https://rata.digitraffic.fi/api/v1/trains/gtfs-passenger-stops.zip",
+      "tripUpdates": "https://rata.digitraffic.fi/api/v1/trains/gtfs-rt-updates",
+      "headers": { "Digitraffic-User": "traindown" },
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "rights": "Fintraffic / Digitraffic, CC BY 4.0. The passenger-stops archive matches realtime stop sequences.",
+      "documentation": "https://www.digitraffic.fi/en/railway-traffic/"
+    }
+  ]
+}

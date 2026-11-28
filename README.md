@@ -118,6 +118,10 @@ The station list is `resources/stations.txt`, generated from the planner by `nod
 
 Traindown refreshes only while the watch app is open. This version does not include background alerts or automatic nearest-station selection.
 
+## Railway datasets
+
+A [daily GitHub Action](.github/workflows/publish-datasets.yml) converts public Dutch, French and Finnish railway GTFS feeds to LC2 using `gtfs2lc` 2.5.0 and publishes the next 48 hours of departures through GitHub Pages. Belgium continues to use the existing iRail-cdn manifest. See [dataset setup, feed sources and local build instructions](datasets/README.md). The watch still uses Belgium; selecting other networks is a separate app change.
+
 ## Validate
 
 ```sh
