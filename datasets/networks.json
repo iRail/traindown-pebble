@@ -1,5 +1,5 @@
 {
-  "identityBase": "https://pietercolpaert.github.io/pebble/id",
+  "identityBase": "https://irail.github.io/traindown-pebble/id",
   "networks": [
     {
       "id": "be-sncb",

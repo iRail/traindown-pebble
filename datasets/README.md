@@ -25,11 +25,11 @@ Node **24.22.3 or newer** is required for the isolated build tools. Their depend
 
 The default project Pages URLs are:
 
-- `https://pietercolpaert.github.io/pebble/networks.json` — network selection catalogue, status, coverage, station-list URLs and attribution.
-- `https://pietercolpaert.github.io/pebble/sources.json` — planner-compatible source index containing usable networks, including the external Belgian manifest.
-- `https://pietercolpaert.github.io/pebble/<network-id>/manifest.jsonld` — current LC2 timetable for a generated network.
-- `https://pietercolpaert.github.io/pebble/<network-id>/releases/<release-id>/` — immutable Arrow tables, connection pages, `manifest.jsonld`, `stations.json` and `build.json`.
-- `https://pietercolpaert.github.io/pebble/failures.json` — feed failures from the latest build.
+- `https://irail.github.io/traindown-pebble/networks.json` — network selection catalogue, status, coverage, station-list URLs and attribution.
+- `https://irail.github.io/traindown-pebble/sources.json` — planner-compatible source index containing usable networks, including the external Belgian manifest.
+- `https://irail.github.io/traindown-pebble/<network-id>/manifest.jsonld` — current LC2 timetable for a generated network.
+- `https://irail.github.io/traindown-pebble/<network-id>/releases/<release-id>/` — immutable Arrow tables, connection pages, `manifest.jsonld`, `stations.json` and `build.json`.
+- `https://irail.github.io/traindown-pebble/failures.json` — feed failures from the latest build.
 
 The workflow obtains the delivery URL from Pages, including custom domains and project subpaths. The stable identity namespace is configured separately as `identityBase` in the registry; changing the delivery URL does not change entity identifiers.
 

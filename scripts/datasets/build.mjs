@@ -16,7 +16,7 @@ const require = createRequire(import.meta.url);
 const ROOT = fileURLToPath(new URL('../../', import.meta.url));
 const converter = require('gtfs2lc/package.json');
 const CONVERTER_CLI = path.join(path.dirname(require.resolve('gtfs2lc/package.json')), 'bin/gtfs2lc.js');
-const USER_AGENT = 'Traindown datasets (+https://github.com/pietercolpaert/pebble)';
+const USER_AGENT = 'Traindown datasets (+https://github.com/iRail/traindown-pebble)';
 const HOURS = 48;
 
 export function validateRegistry(registry) {
@@ -182,7 +182,7 @@ async function buildNetwork(network, options) {
 export async function buildSite(options = {}) {
   const registry = options.registry ?? await readJson(path.join(ROOT, 'datasets/networks.json'));
   validateRegistry(registry);
-  const baseUrl = new URL(options.baseUrl ?? 'https://pietercolpaert.github.io/pebble/');
+  const baseUrl = new URL(options.baseUrl ?? 'https://irail.github.io/traindown-pebble/');
   if (baseUrl.protocol !== 'https:' || baseUrl.search || baseUrl.hash) throw new Error('base-url must be an HTTPS site URL');
   const out = path.resolve(options.out ?? path.join(ROOT, 'build/datasets-site'));
   const work = path.resolve(options.work ?? path.join(ROOT, 'build/datasets-work'));
