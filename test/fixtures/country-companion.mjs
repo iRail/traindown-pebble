@@ -13,7 +13,11 @@ globalThis.runCountryCompanion = async ({ dataUrl, route, at }) => {
     const connections = planner.connections.bind(planner);
     const refresh = planner.refreshRealtime.bind(planner);
     planner.connections = async input => { raw = await connections(input); return raw; };
-    planner.refreshRealtime = async () => { statuses = await refresh(); return statuses; };
+    planner.refreshRealtime = async options => {
+      const result = await refresh(options);
+      statuses = await planner.getRealtimeStatus();
+      return result;
+    };
     return planner;
   } });
   const transport = createTransport({

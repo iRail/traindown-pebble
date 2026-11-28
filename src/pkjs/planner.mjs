@@ -6,7 +6,7 @@ export const DATA_URL = 'https://irail.github.io/iRail-cdn/manifest.jsonld';
 // The oldest supported feed dates the board, not the time we calculated it.
 function feedUpdated(statuses) {
   const supported = (statuses || []).filter(status => status.supported);
-  if (!supported.length) return 0;
+  if (!supported.length || supported.some(status => status.loaded === false)) return 0;
   return Math.floor(Math.min(...supported.map(status =>
     status.timestamp > 0 ? status.timestamp * 1000 : status.publishedAt || 0)) / 1000);
 }
@@ -69,7 +69,9 @@ export function createPhonePlanner({ dataUrl = DATA_URL, makePlanner = createPla
       if (preview && await preview(initial) === false) return initial;
       if (activeController.signal.aborted) throw new Error('Request canceled');
       return await timed(async () => {
-        const statuses = await planner.refreshRealtime();
+        // Download outside the planner's search queue. Await application before
+        // replanning: cancellations and missed transfers can change the routes.
+        const statuses = await planner.refreshRealtime({ background: true });
         updated = feedUpdated(statuses);
         refreshed = now();
         return board(input, false);

@@ -1,7 +1,7 @@
 {
     "author": "Pieter Colpaert <pieter@openknowledge.be>",
     "dependencies": {
-        "@irail/planner": "0.2.0",
+        "@irail/planner": "0.3.0",
         "@rebble/clay": "^1.0.0",
         "abort-controller": "^3.0.0",
         "core-js": "^3.51.0",

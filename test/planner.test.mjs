@@ -171,7 +171,10 @@ test('a timetable board reaches the watch before a blocked real-time download st
   const query = createPhonePlanner({ now: () => 1794304800000, makePlanner: () => ({
     init: async (url, options) => { assert.equal(options.realtime, false); seen.push('init'); },
     connections: async () => { seen.push('plan'); return [fixture()]; },
-    refreshRealtime: () => { seen.push('refresh'); refreshing.resolve(); return download.promise; }
+    refreshRealtime: options => {
+      assert.deepEqual(options, { background: true });
+      seen.push('refresh'); refreshing.resolve(); return download.promise;
+    }
   }) });
   let preview;
   const pending = query(route, async board => { preview = board; seen.push('preview'); await transfer.promise; });
@@ -190,6 +193,49 @@ test('a timetable board reaches the watch before a blocked real-time download st
   assert.equal(final.updated, 1794304790);
   assert.equal(final.updating, false);
   assert.equal(final.cached, false);
+});
+
+test('a background snapshot replans alternatives and cancellations after the scheduled board is displayed', async () => {
+  let applied = false, plans = 0;
+  const download = deferred(), started = deferred();
+  const query = createPhonePlanner({ now: () => 1794304800000, makePlanner: () => ({
+    init: async (url, options) => { assert.equal(options.realtime, false); },
+    connections: async () => {
+      plans++;
+      const scheduled = fixture();
+      scheduled.departureDelay = scheduled.arrivalDelay = 0;
+      scheduled.legs[0].from.delay = scheduled.legs[0].to.delay = 0;
+      if (!applied) return [scheduled];
+      scheduled.canceled = true;
+      const alternative = fixture();
+      alternative.legs[0].vehicle.name = 'IC 456';
+      return [scheduled, alternative];
+    },
+    refreshRealtime: async options => {
+      assert.deepEqual(options, { background: true });
+      started.resolve();
+      await download.promise;
+      applied = true;
+      return [{ supported: true, loaded: true, timestamp: 1794304790 }];
+    }
+  }) });
+  let preview;
+  const pending = query(route, board => { preview = board; });
+  await started.promise;
+  assert.equal(plans, 1, 'Do not replan before the live snapshot has been applied');
+  assert.equal(preview.journeys.length, 1);
+  assert.equal(preview.journeys[0].departure, 1794304800);
+  assert.equal(preview.journeys[0].delay, 0);
+  assert.equal(preview.journeys[0].canceled, false);
+  download.resolve();
+  const final = await pending;
+  assert.equal(plans, 2);
+  assert.equal(final.journeys.length, 2);
+  assert.equal(final.journeys[0].canceled, true);
+  assert.equal(final.journeys[1].train, 'IC 456');
+  assert.equal(final.journeys[1].departure, 1794304980);
+  assert.equal(final.updating, false);
+  assert.equal(preview.journeys[0].canceled, false, 'The displayed preview is its own snapshot');
 });
 
 test('changing route reuses cached data and its original feed age before refreshing', async () => {
@@ -269,6 +315,8 @@ test('failed refreshes do not renew the age of the retained real-time overlay', 
 
 test('old or unknown feed timestamps stay cached even after a successful refresh', async () => {
   for (const statuses of [[], [{ supported: false }], [{ supported: true }],
+    [{ supported: true, loaded: false, timestamp: 1794304800 }],
+    [{ supported: true, loaded: true, timestamp: 1794304800 }, { supported: true, loaded: false }],
     [{ supported: true, timestamp: 1794304500 }],
     [{ supported: true, timestamp: 1794304800 }, { supported: true, timestamp: 1794304500 }]]) {
     const query = createPhonePlanner({ now: () => 1794304800000, makePlanner: () => ({

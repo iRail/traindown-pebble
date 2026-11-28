@@ -51,7 +51,7 @@ function check(result, network, runtime, timezone, elapsed) {
     throw Object.assign(new Error(result.error), { previewJourneys: result.previews[0].journeys.length });
   }
   assert(result.board.journeys.length, `${network.id}: no journeys`);
-  assert(result.statuses.some(status => status.supported && status.matched > 0), `${network.id}: no matching live trip updates`);
+  assert(result.statuses.some(status => status.supported && status.loaded && status.matched > 0), `${network.id}: no applied matching live trip updates`);
   const starts = result.messages.filter(message => message.Kind === 1);
   assert.equal(starts[0].Freshness, 2, 'Timetable board must precede realtime');
   for (const start of starts) assert(result.messages.some(message => message.Kind === 3 && message.Token === start.Token), 'Incomplete watch board');
@@ -71,8 +71,8 @@ function check(result, network, runtime, timezone, elapsed) {
   const record = { network: network.id, runtime, phoneTimezone: timezone, journeys: rows.length,
     elapsedMs: Math.round(elapsed), departureUtc: new Date(rows[0].Departure * 1000).toISOString(),
     departureLocal: zone.format(new Date(rows[0].Departure * 1000)),
-    statuses: result.statuses.map(({ sourceId, timestamp, matched, unmatched, delayed, canceled }) =>
-      ({ sourceId, timestamp, matched, unmatched, delayed, canceled })) };
+    statuses: result.statuses.map(({ sourceId, loaded, timestamp, matched, unmatched, delayed, canceled }) =>
+      ({ sourceId, loaded, timestamp, matched, unmatched, delayed, canceled })) };
   summary.push(record);
   console.log(JSON.stringify(record));
 }
