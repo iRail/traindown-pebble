@@ -6,6 +6,8 @@ on:
     paths:
       - src/**
       - test/**
+      - resources/stations.csv
+      - scripts/build-stations.mjs
       - package.json
       - package-lock.json
       - .github/workflows/check-app.yml
@@ -13,6 +15,8 @@ on:
     paths:
       - src/**
       - test/**
+      - resources/stations.csv
+      - scripts/build-stations.mjs
       - package.json
       - package-lock.json
       - .github/workflows/check-app.yml

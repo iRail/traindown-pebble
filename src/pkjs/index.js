@@ -5,6 +5,10 @@ var core = require('./transport');
 var keys = require('message_keys');
 var query = require('./planner.mjs').createPhonePlanner();
 var transport = core.createTransport({
+  watchLanguage: function () {
+    var watch = Pebble.getActiveWatchInfo && Pebble.getActiveWatchInfo();
+    return watch && watch.language || (typeof navigator !== 'undefined' && navigator.language);
+  },
   send: function (message, ok, fail) {
     var payload = {};
     Object.keys(message).forEach(function (key) { payload[keys[key]] = message[key]; });
@@ -34,7 +38,11 @@ Pebble.addEventListener('appmessage', function (event) {
 });
 Pebble.addEventListener('showConfiguration', function () {
   // Route reversal also updates the form the next time it is opened.
-  try { clay.setSettings(JSON.parse(localStorage.getItem('route') || '{}')); } catch (error) {}
+  try {
+    var saved = JSON.parse(localStorage.getItem('route') || '{}');
+    saved.language = transport.preference();
+    clay.setSettings(saved);
+  } catch (error) {}
   Pebble.openURL(clay.generateUrl());
 });
 Pebble.addEventListener('webviewclosed', function (event) {
@@ -44,7 +52,7 @@ Pebble.addEventListener('webviewclosed', function (event) {
     Object.keys(settings).forEach(function (key) {
       if (settings[key] && typeof settings[key] === 'object') settings[key] = settings[key].value;
     });
-    transport.configure({ from: settings.from, to: settings.to });
+    transport.configure({ from: settings.from, to: settings.to, language: settings.language });
     transport.refresh(false);
   } catch (error) { transport.status(error.message || 'Please check settings'); }
 });

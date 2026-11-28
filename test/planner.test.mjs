@@ -383,3 +383,29 @@ test('canceling an in-flight refresh releases a queued route without discarding 
   assert.equal((await next).from, 'Leuven');
   assert.equal(inits, 1);
 });
+
+test('both planning phases use the preferred language for trains, transfers and intermediate stops', async () => {
+  const plans = [];
+  const query = createPhonePlanner({ makePlanner: () => ({
+    init: async () => {}, refreshRealtime: async () => [],
+    connections: async input => {
+      plans.push(input.language);
+      const station = { name: input.language === 'fr' ? 'Bruxelles-Midi' : 'Brussel-Zuid' };
+      const from = { station, time: '2026-11-28T12:00:00Z', delay: 120 };
+      const to = { station, time: '2026-11-28T12:30:00Z', delay: 120 };
+      const ride = { type: 'ride', vehicle: { name: 'IC 1' }, from, to,
+        stops: [{ station, arrival: '2026-11-28T12:15:00Z' }] };
+      return [{ departure: from.time, arrival: to.time, legs: [ride, ride] }];
+    }
+  }) });
+  let preview;
+  const final = await query({ ...route, language: 'fr' }, board => { preview = board; });
+  assert.deepEqual(plans, ['fr', 'fr']);
+  for (const board of [preview, final]) {
+    assert.deepEqual(board.journeys[0].via, ['Bruxelles-Midi']);
+    assert.equal(board.journeys[0].legs[0].from, 'Bruxelles-Midi');
+    assert.equal(board.journeys[0].legs[0].stops[0].name, 'Bruxelles-Midi');
+  }
+  for (const language of ['nl', 'en', 'de']) await query({ ...route, language });
+  assert.deepEqual(plans, ['fr', 'fr', 'nl', 'en', 'de']);
+});

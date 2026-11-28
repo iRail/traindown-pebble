@@ -14,7 +14,7 @@ const context = vm.createContext({
   },
   Pebble: {
     addEventListener: (key, fn) => { events[key] = fn; },
-    getActiveWatchInfo: () => ({ platform: 'flint' }),
+    getActiveWatchInfo: () => ({ platform: 'flint', language: 'de_DE' }),
     getAccountToken: () => '', getWatchToken: () => '',
     openURL: url => { configUrl = url; },
     sendAppMessage: (msg, ok) => { messages.push(msg); setTimeout(ok, 1); }
@@ -68,6 +68,7 @@ if (process.argv.includes('--live')) {
   }
   assert.ok(messages.some(m => m[keys.Kind] === 2), 'Expected a journey');
   const boards = completed();
+  assert.equal(boards[0]?.[keys.Language], 'de', 'Watch locale must take priority over phone locale');
   assert.equal(boards[0]?.[keys.Freshness], 2, 'Expected a timetable preview first');
   assert.equal(boards[0]?.[keys.Updated], 0, 'Timetable preview must not claim live data');
   assert.ok(boards.some(m => m[keys.Freshness] !== 2 && m[keys.Updated] > 0), 'Expected a refreshed board');

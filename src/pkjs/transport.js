@@ -1,4 +1,6 @@
 // Phone-to-watch transport; planning is supplied by the phone companion.
+var language = require('./language');
+var stations = require('./station-names');
 function shortText(value, max) {
   // Limit by UTF-8 bytes without splitting a code point (AppMessage C buffers).
   var chars = unescape(encodeURIComponent(String(value || '')));
@@ -77,14 +79,21 @@ function createTransport(options) {
     try { route = JSON.parse(options.storage.getItem('route') || '{}'); }
     catch (error) { route = {}; }
     // Out of the box: Ghent to Brussels South.
-    return route.from && route.to ? route : { from: DEFAULT_ROUTE.from, to: DEFAULT_ROUTE.to };
+    if (!route.from || !route.to) route = DEFAULT_ROUTE;
+    return { from: stations.stationName(route.from), to: stations.stationName(route.to),
+      language: language.resolveLanguage(preference(), options.watchLanguage && options.watchLanguage()) };
   }
+  function preference() { return language.languagePreference(options.storage.getItem('language')) || 'auto'; }
+  function sameRoute(a, b) { return a.from === b.from && a.to === b.to && a.language === b.language; }
   function status(message) { send({ Kind: 0, Status: shortText(message, 63) }, function () {}, function () {}); }
   function configure(route) {
-    var from = String(route.from || '').trim(), to = String(route.to || '').trim();
+    var from = stations.stationName(route.from), to = stations.stationName(route.to);
+    var selected = route.language === undefined ? preference() : language.languagePreference(route.language);
+    if (!selected) throw new Error('Choose a supported language');
     if (!from || !to || from.length > 100 || to.length > 100) throw new Error('Enter both station names');
     if (from.toLowerCase() === to.toLowerCase()) throw new Error('Choose two different stations');
     options.storage.setItem('route', JSON.stringify({ from: from, to: to }));
+    options.storage.setItem('language', selected);
   }
   function sendAll(messages, index, done) {
     if (index === messages.length) { done(); return; }
@@ -98,11 +107,11 @@ function createTransport(options) {
       var previous = route.from;
       route.from = route.to;
       route.to = previous;
-      options.storage.setItem('route', JSON.stringify(route));
+      options.storage.setItem('route', JSON.stringify({ from: route.from, to: route.to }));
     }
     if (busy) {
       pendingRefresh = true;
-      if (options.cancel && (route.from !== activeRoute.from || route.to !== activeRoute.to)) options.cancel();
+      if (options.cancel && !sameRoute(route, activeRoute)) options.cancel();
       return;
     }
     busy = true;
@@ -110,7 +119,7 @@ function createTransport(options) {
     status('Updating...');
     function superseded() {
       var current = settings();
-      return route.from !== current.from || route.to !== current.to;
+      return !sameRoute(route, current);
     }
     function transfer(data, done) {
       if (superseded()) { done(); return; }
@@ -118,7 +127,10 @@ function createTransport(options) {
         var activeToken = ++token;
         if (!data || !Array.isArray(data.journeys) || data.journeys.length > 6 || !isFinite(data.updated)) throw new Error('Invalid planner response');
         var messages = [{ Kind: 1, Token: activeToken, Count: data.journeys.length,
-          From: shortText(data.from || route.from, 47), To: shortText(data.to || route.to, 47), Updated: data.updated,
+          From: shortText(route.from, 43), To: shortText(route.to, 43), Updated: data.updated,
+          Language: route.language,
+          FromLabel: shortText(stations.stationLabel(route.from, route.language), 43),
+          ToLabel: shortText(stations.stationLabel(route.to, route.language), 43),
           Freshness: data.updating ? 2 : data.cached ? 1 : 0 }];
         data.journeys.forEach(function (journey, index) {
           if (!isFinite(journey.departure) || !isFinite(journey.arrival) || !isFinite(journey.delay) ||
@@ -135,7 +147,7 @@ function createTransport(options) {
         sendAll(messages, 0, done);
       } catch (invalid) { done(invalid); }
     }
-    options.request({ from: route.from, to: route.to }, function (error, data) {
+    options.request({ from: route.from, to: route.to, language: route.language }, function (error, data) {
       if (superseded()) { finish(); return; }
       if (error) { status(error.message); finish(); return; }
       transfer(data, function (error) {
@@ -170,7 +182,7 @@ function createTransport(options) {
     catch (error) { status(error.message); return; }
     refresh(false);
   }
-  return { refresh: refresh, configure: configure, select: select, details: details, status: status };
+  return { refresh: refresh, configure: configure, select: select, details: details, status: status, preference: preference };
 }
 
 module.exports = { createTransport: createTransport, shortText: shortText, stopChunks: stopChunks };

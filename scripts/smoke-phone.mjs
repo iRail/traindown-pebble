@@ -15,7 +15,7 @@ window.Worker = function () { throw new Error('This companion must work without 
 window.Pebble = {
   addEventListener: (name, callback) => (events[name] ||= []).push(callback),
   sendAppMessage: (message, ok) => { messages.push(message); setTimeout(ok, 5); },
-  getActiveWatchInfo: () => ({ platform: 'emery' }),
+  getActiveWatchInfo: () => ({ platform: 'emery', language: 'fr_FR' }),
   getAccountToken: () => '', getWatchToken: () => '',
   openURL: (url) => { configUrl = url; }
 };
@@ -78,6 +78,10 @@ try {
   const started = Date.now();
   await page.evaluate(() => fire('ready'));
   const preview = await waitForBoard(0, true);
+  assert.equal(preview[keys.Language], 'fr', 'Automatic language follows the watch');
+  assert.equal(preview[keys.From], 'Gent-Sint-Pieters');
+  assert.equal(preview[keys.FromLabel], 'Gand-Saint-Pierre');
+  assert.equal(preview[keys.ToLabel], 'Bruxelles-Midi');
   const coldMs = Date.now() - started;
   assert.equal(preview[keys.Updated], 0, 'Timetable-only results have no real-time timestamp');
   await requested;
@@ -88,6 +92,8 @@ try {
   }}), {keys, token: preview[keys.Token]});
   await page.waitForFunction(({keys, token}) => messages.some(m => m[keys.Kind] === 7 &&
     m[keys.Token] === token), {keys, token: preview[keys.Token]}, {timeout: 10000});
+  assert.equal(await page.evaluate(({keys, token}) => messages.find(m => m[keys.Kind] === 5 &&
+    m[keys.Token] === token)[keys.From], {keys, token: preview[keys.Token]}), 'Gand-Saint-Pierre');
   mode = 'pass';
   releaseFeed();
   const final = await waitForBoard(1, false);
@@ -103,15 +109,25 @@ try {
   await page.evaluate(() => {
     fire('showConfiguration');
     fire('webviewclosed', { response: encodeURIComponent(JSON.stringify({
-      from: { value: 'Gent-Sint-Pieters' }, to: { value: 'Brussel-Centraal' }
+      from: { value: 'Gand-Saint-Pierre' }, to: { value: 'Bruxelles-Central' }, language: { value: 'en' }
     })) });
   });
   const configured = await waitForBoard(count, false);
   assert.equal(configured[keys.To], 'Brussel-Centraal');
+  assert.equal(configured[keys.Language], 'en');
+  assert.equal(configured[keys.FromLabel], 'Ghent-Sint-Pieters');
+  assert.equal(configured[keys.ToLabel], 'Brussels-Central');
+  await page.evaluate(() => fire('showConfiguration'));
   const settings = await page.evaluate(() => ({ configUrl, route: JSON.parse(localStorage.getItem('route')) }));
   assert(settings.configUrl.startsWith('data:text/html'));
   assert.equal(settings.route.to, 'Brussel-Centraal');
   assert(!('backend' in settings.route));
+  const form = await browser.newPage();
+  await form.goto(settings.configUrl);
+  await form.waitForSelector('select');
+  assert.equal(await form.locator('select').inputValue(), 'en', 'Settings must restore the preference');
+  assert.equal(await form.locator('select option').count(), 5);
+  await form.close();
 
   count = (await completedBoards()).length;
   const before = feedRequests, warmStart = Date.now();
@@ -140,6 +156,7 @@ try {
   assert.equal(failedPreview[keys.Updated], refreshed[keys.Updated]);
   assert.deepEqual(errors, []);
   const summary = { journeys: rows.length, coldMs, warmMs, previewBeforeRealtime: true,
+    automaticWatchLanguage: true, preferredLanguageSettings: true,
     detailsDuringRefresh: true, explicitRealtimeRefresh: true, failedRefreshRetainsPreview: true,
     downloadedMiB: Number((coldBytes / 1024 / 1024).toFixed(2)), hosts: [...hosts], errors };
   await writeFile('build/browser-smoke.json', JSON.stringify({ ...summary, sampleMessages: first.messages }, null, 2));

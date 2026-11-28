@@ -46,7 +46,10 @@
             "Leg",
             "ToPlatform",
             "Stops",
-            "Freshness"
+            "Freshness",
+            "Language",
+            "FromLabel",
+            "ToLabel"
         ],
         "projectType": "native",
         "resources": {
@@ -54,7 +57,7 @@
                 {
                     "type": "raw",
                     "name": "STATIONS",
-                    "file": "stations.txt"
+                    "file": "stations.csv"
                 },
                 {
                     "type": "bitmap",

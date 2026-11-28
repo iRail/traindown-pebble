@@ -32,7 +32,7 @@ test('UTC timestamps survive phone messages and the watch formats its own timezo
   t.after(() => rm(directory, { recursive: true, force: true }));
   const binary = path.join(directory, 'time-format');
   await exec(process.env.CC || 'cc', ['-std=c99', '-Wall', '-Wextra', '-Werror', '-I', 'src/c', 'test/fixtures/time-format.c', '-o', binary]);
-  for (const example of cases) {
+  for (const [index, example] of cases.entries()) {
     const departure = new Date(example.scheduled);
     const arrival = new Date(departure.getTime() + 1800000);
     const normalized = normalizeConnection({ departure, arrival, departureDelay: example.delay, arrivalDelay: example.delay,
@@ -46,9 +46,11 @@ test('UTC timestamps survive phone messages and the watch formats its own timezo
       send: (message, ok) => { messages.push(message); ok(); },
       request: (route, done) => done(null, { ...route, updated: Date.parse(example.now) / 1000, journeys: [normalized] })
     });
-    transport.configure({ from: 'Helsinki', to: 'Tampere' });
+    const language = ['nl', 'fr', 'en', 'de'][index % 4];
+    transport.configure({ from: 'Helsinki', to: 'Tampere', language });
     transport.refresh(false);
     const board = messages.find(message => message.Kind === 1);
+    assert.equal(board.Language, language);
     const row = messages.find(message => message.Kind === 2);
     transport.details(board.Token, 0);
     const leg = messages.find(message => message.Kind === 5);

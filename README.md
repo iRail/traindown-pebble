@@ -92,6 +92,8 @@ The `wscript` bundles the phone code with esbuild, including the compiled Clay s
 
 Stations can be changed on the watch itself. The settings page in the mobile app (bundled using `@rebble/clay`) still works too; saved routes continue working and any old service URL is ignored.
 
+The settings page also offers a preferred station language: Dutch, French, English or German. By default it follows the **watch's language**, with Dutch station names as the fallback for other watch locales. Station names on the board, in trip details and in the offline picker use the preference wherever translations are available. The app's controls remain in English. Language changes keep the same saved stations, and times continue to use the watch's timezone.
+
 ## Watch controls
 
 | Button | Action |
@@ -112,9 +114,9 @@ The watch only keeps the headline numbers of the six journeys, so it asks the ph
 
 ### Choosing a station
 
-All 746 stations known to `@irail/planner` are stored on the watch, so the picker works instantly and offline. It narrows the list one level at a time instead of asking you to type: the first screen lists your recent stations and then the letters (`B…  85`), and choosing a group zooms in (`Br…`, `Bru…`) until at most 12 stations remain, which are listed in full. Prefixes that every station of a group shares are skipped. Back zooms out, and closes the picker from the top level. Brussel-Zuid takes Hold Down, then B, Br, Bru and one pick. Choosing the station at the other end of the route swaps the two.
+The bundled stations are stored on the watch, so the picker works instantly and offline. It narrows the list one level at a time instead of asking you to type: the first screen lists your recent stations and then the letters (`B…  85`), and choosing a group zooms in (`Br…`, `Bru…`) until at most 12 stations remain, which are listed in full. Prefixes that every station of a group shares are skipped. Back zooms out, and closes the picker from the top level. Choosing the station at the other end of the route swaps the two. Groups and recent stations use the selected language, with groups sorted by their localized names.
 
-The station list is `resources/stations.txt`, generated from the planner by `node scripts/build-stations.mjs` (needs internet). It must stay sorted the way that script sorts it, because the watch finds all stations with a given prefix as one contiguous range; `npm test` checks this. Two stations whose names the watch fonts cannot draw are left out.
+The station list is `resources/stations.csv`, generated alongside the matching phone lookup `src/pkjs/station-names.json` by `node scripts/build-stations.mjs` (needs internet). The first CSV column is the default name (the existing Dutch route key); `nl`, `fr`, `en` and `de` contain only names that differ. Empty overrides fall back to the default. Translations are joined by station ID. The watch sorts an index by the chosen label when opening the picker; recent stations and route reversal retain stable names. Names that do not fit the watch buffers or fonts fall back to the default; stations without a usable default are left out. `npm test` checks the CSV against the phone lookup and runs the native parser and sorting for every language. Regenerate both files and rebuild the app to include new stations or translations.
 
 Traindown refreshes only while the watch app is open. This version does not include background alerts or automatic nearest-station selection.
 

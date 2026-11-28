@@ -1,3 +1,5 @@
+import languages from './language.js';
+
 const epoch = (value) => {
   const milliseconds = value instanceof Date ? value.getTime() : Date.parse(value);
   if (!Number.isFinite(milliseconds)) throw new Error('Planner returned an invalid time');
@@ -71,5 +73,5 @@ export function parseRoute(route) {
   if (from.toLowerCase() === to.toLowerCase()) {
     throw Object.assign(new Error('Choose two different stations'), { status: 400 });
   }
-  return { from, to, limit: 6, language: 'nl', maxWalkMeters: 0 };
+  return { from, to, limit: 6, language: languages.resolveLanguage(route.language), maxWalkMeters: 0 };
 }

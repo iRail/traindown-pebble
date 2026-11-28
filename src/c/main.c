@@ -7,7 +7,7 @@
 #define MAX_LAYOVERS 4
 #define CACHE_META 100
 #define CACHE_ROW 101
-#define CACHE_VERSION 2
+#define CACHE_VERSION 3
 #define COMMAND_REFRESH 1
 #define COMMAND_SET_ROUTE 3
 
@@ -22,6 +22,7 @@ typedef struct {
   uint32_t version, updated;
   uint8_t count;
   char from[STATION_NAME_MAX], to[STATION_NAME_MAX];
+  char from_label[STATION_NAME_MAX], to_label[STATION_NAME_MAX], language[3];
 } Board;
 
 static Window *s_window;
@@ -42,6 +43,7 @@ static bool s_route_pending;
 static time_t s_requested;
 // The route being shown. Each board carries its own names, which replace these.
 static char s_from[STATION_NAME_MAX] = "Gent-Sint-Pieters", s_to[STATION_NAME_MAX] = "Brussel-Zuid";
+static char s_from_label[STATION_NAME_MAX] = "Gent-Sint-Pieters", s_to_label[STATION_NAME_MAX] = "Brussel-Zuid";
 static char s_status[64] = "Waiting for phone app";
 
 typedef enum { ZoneNone, ZoneFrom, ZoneTo } Zone;
@@ -257,8 +259,8 @@ static void render(Layer *layer, GContext *ctx) {
   graphics_context_set_text_color(ctx, GColorBlack);
   char line[100];
 
-  draw_fit(ctx, s_from, name_big, name_small, row(&L, L.from_y, large ? 28 : 22, false), GTextAlignmentLeft);
-  draw_fit(ctx, s_to, name_big, name_small, row(&L, L.to_y, large ? 28 : 22, false), GTextAlignmentLeft);
+  draw_fit(ctx, s_from_label, name_big, name_small, row(&L, L.from_y, large ? 28 : 22, false), GTextAlignmentLeft);
+  draw_fit(ctx, s_to_label, name_big, name_small, row(&L, L.to_y, large ? 28 : 22, false), GTextAlignmentLeft);
 
   const bool has_board = s_board.count > 0;
   Train *train = has_board ? &s_trains[s_selected] : NULL;
@@ -375,7 +377,10 @@ static void request(int command) {
 }
 
 // Tells the phone which stations to plan, and shows them straight away.
-static void set_route(const char *from, const char *to) {
+static void set_route(const char *from, const char *to, const char *from_label, const char *to_label) {
+  char labels[2][STATION_NAME_MAX];
+  snprintf(labels[0], sizeof(labels[0]), "%s", from_label);
+  snprintf(labels[1], sizeof(labels[1]), "%s", to_label);
   if (!connection_service_peek_pebble_app_connection()) {
     snprintf(s_status, sizeof(s_status), "Phone disconnected");
     s_stale = true;
@@ -390,6 +395,8 @@ static void set_route(const char *from, const char *to) {
   if (app_message_outbox_send() != APP_MSG_OK) return;
   snprintf(s_from, sizeof(s_from), "%s", from);
   snprintf(s_to, sizeof(s_to), "%s", to);
+  snprintf(s_from_label, sizeof(s_from_label), "%s", labels[0]);
+  snprintf(s_to_label, sizeof(s_to_label), "%s", labels[1]);
   // The old board belongs to the old route; drop it until the phone answers.
   memset(&s_board, 0, sizeof(s_board));
   memset(s_platform_changed, 0, sizeof(s_platform_changed));
@@ -404,18 +411,18 @@ static void set_route(const char *from, const char *to) {
   redraw();
 }
 
-static void station_picked(const char *name, void *context) {
+static void station_picked(const char *name, const char *label, void *context) {
   const bool editing_from = context != NULL;
   char from[STATION_NAME_MAX], to[STATION_NAME_MAX];
   snprintf(from, sizeof(from), "%s", s_from);
   snprintf(to, sizeof(to), "%s", s_to);
   if (strcmp(name, editing_from ? from : to) == 0) return;  // unchanged
   if (strcmp(name, editing_from ? to : from) == 0) {         // picked the other end: swap
-    set_route(to, from);
+    set_route(to, from, s_to_label, s_from_label);
   } else if (editing_from) {
-    set_route(name, to);
+    set_route(name, to, label, s_to_label);
   } else {
-    set_route(from, name);
+    set_route(from, name, s_from_label, label);
   }
 }
 
@@ -477,6 +484,11 @@ static void inbox(DictionaryIterator *iter, void *context) {
     s_pending_freshness = number(iter, MESSAGE_KEY_Freshness);
     copy_text(iter, MESSAGE_KEY_From, s_pending.from, sizeof(s_pending.from));
     copy_text(iter, MESSAGE_KEY_To, s_pending.to, sizeof(s_pending.to));
+    snprintf(s_pending.from_label, sizeof(s_pending.from_label), "%s", s_pending.from);
+    snprintf(s_pending.to_label, sizeof(s_pending.to_label), "%s", s_pending.to);
+    copy_text(iter, MESSAGE_KEY_FromLabel, s_pending.from_label, sizeof(s_pending.from_label));
+    copy_text(iter, MESSAGE_KEY_ToLabel, s_pending.to_label, sizeof(s_pending.to_label));
+    copy_text(iter, MESSAGE_KEY_Language, s_pending.language, sizeof(s_pending.language));
     if (s_route_pending && (strcmp(s_pending.from, s_from) != 0 || strcmp(s_pending.to, s_to) != 0)) {
       // A board for the route we just left, still in flight. Wait for the new one.
       s_token = -1;
@@ -518,6 +530,9 @@ static void inbox(DictionaryIterator *iter, void *context) {
     memcpy(s_trains, s_rows, sizeof(s_trains));
     snprintf(s_from, sizeof(s_from), "%s", s_board.from);
     snprintf(s_to, sizeof(s_to), "%s", s_board.to);
+    snprintf(s_from_label, sizeof(s_from_label), "%s", s_board.from_label);
+    snprintf(s_to_label, sizeof(s_to_label), "%s", s_board.to_label);
+    station_picker_set_language(s_board.language);
     s_route_pending = false;
     s_board_token = s_token;
     s_selected = 0;
@@ -574,7 +589,7 @@ static void reverse_click(ClickRecognizerRef recognizer, void *context) {
   char from[STATION_NAME_MAX], to[STATION_NAME_MAX];
   snprintf(from, sizeof(from), "%s", s_from);
   snprintf(to, sizeof(to), "%s", s_to);
-  set_route(to, from);
+  set_route(to, from, s_to_label, s_from_label);
 }
 static void up_click(ClickRecognizerRef recognizer, void *context) {
   if (s_board.count) s_selected = (s_selected + s_board.count - 1) % s_board.count;
@@ -649,6 +664,9 @@ static void load_cache(void) {
   if (s_board.from[0] && s_board.to[0]) {
     snprintf(s_from, sizeof(s_from), "%s", s_board.from);
     snprintf(s_to, sizeof(s_to), "%s", s_board.to);
+    snprintf(s_from_label, sizeof(s_from_label), "%s", s_board.from_label);
+    snprintf(s_to_label, sizeof(s_to_label), "%s", s_board.to_label);
+    station_picker_set_language(s_board.language);
   }
 }
 

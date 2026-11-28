@@ -4,8 +4,15 @@
   { "type": "section", "items": [
     { "type": "heading", "defaultValue": "Your route" },
     { "type": "input", "messageKey": "from", "label": "From station", "defaultValue": "Gent-Sint-Pieters" },
-    { "type": "input", "messageKey": "to", "label": "To station", "defaultValue": "Brussel-Zuid" }
+    { "type": "input", "messageKey": "to", "label": "To station", "defaultValue": "Brussel-Zuid" },
+    { "type": "select", "messageKey": "language", "label": "Preferred station language", "defaultValue": "auto", "options": [
+      { "label": "Watch language (default)", "value": "auto" },
+      { "label": "Nederlands", "value": "nl" },
+      { "label": "Français", "value": "fr" },
+      { "label": "English", "value": "en" },
+      { "label": "Deutsch", "value": "de" }
+    ] }
   ]},
-  { "type": "text", "defaultValue": "On the watch: Up/Down browse trains. Select refreshes. Hold Select to reverse the route. Times use your watch's timezone." },
+  { "type": "text", "defaultValue": "Station names use your preferred language where available, including the offline station picker. Other names keep their default spelling. On the watch: Up/Down browse trains. Hold Select to reverse the route. Times use your watch's timezone." },
   { "type": "submit", "defaultValue": "Save route" }
 ]

@@ -1,9 +1,10 @@
 #include "stations.h"
+#include "station-data.h"
 
 // Drill-down station picker.
 //
-// resources/stations.txt holds every station, one per line, sorted by folded
-// name (scripts/build-stations.mjs). Because of that order all stations that
+// resources/stations.csv holds stable names and language overrides. The index
+// is sorted by the chosen label at load time. In that order all stations that
 // start with a typed prefix form one contiguous range, so no search structure
 // is needed: a level is just (first, last, prefix length). A level with many
 // stations lists the groups of the next letter ("Br...  12"); a level with few
@@ -38,7 +39,7 @@ typedef struct {
   Window *window;
   MenuLayer *menu;
   char *data;
-  uint16_t *offsets;
+  StationEntry *offsets;
   uint16_t count;
   Level levels[MAX_DEPTH];
   int depth;
@@ -54,17 +55,14 @@ static Picker *s_picker;
 
 // ---- folding: must match fold() in scripts/build-stations.mjs ----------------
 
-static char fold_next(const char **text) {
-  static const char base[] = "aaaaaaaceeeeiiiidnoooooxouuuuyts";
-  unsigned char c = (unsigned char)**text;
-  if (!c) return 0;
-  if (c == 0xC3 && (*text)[1]) {  // U+00C0..U+00FF
-    unsigned char d = (unsigned char)(*text)[1];
-    *text += 2;
-    return base[(d + 0x40 - 0xC0) & 31];
-  }
-  (*text)++;
-  return (c >= 'A' && c <= 'Z') ? (char)(c + 32) : (char)c;
+#define fold_next station_fold_next
+static char s_language[3];
+
+void station_picker_set_language(const char *language) {
+  if (!language || !language[0]) return;
+  if (strncmp(s_language, language, 2) == 0) return;
+  if (s_picker) window_stack_pop(true);
+  snprintf(s_language, sizeof(s_language), "%.2s", language);
 }
 
 static void fold_into(const char *name, char *out, size_t size) {
@@ -74,7 +72,7 @@ static void fold_into(const char *name, char *out, size_t size) {
   out[i] = 0;
 }
 
-static const char *name_at(uint16_t index) { return s_picker->data + s_picker->offsets[index]; }
+static const char *name_at(uint16_t index) { return s_picker->data + s_picker->offsets[index].label; }
 
 // The first `folded` folded characters of `name`, as display text.
 static void display_prefix(const char *name, int folded, char *out, size_t size) {
@@ -95,18 +93,22 @@ static bool load_stations(Picker *picker) {
   if (!picker->data) return false;
   size = resource_load(handle, (uint8_t *)picker->data, size);
   picker->data[size] = 0;
-  uint16_t lines = 0;
+  size_t lines = 1;
   for (size_t i = 0; i < size; i++) if (picker->data[i] == '\n') lines++;
-  picker->offsets = malloc(sizeof(uint16_t) * (lines ? lines : 1));
+  picker->offsets = malloc(sizeof(StationEntry) * lines);
   if (!picker->offsets) return false;
-  size_t start = 0;
-  for (size_t i = 0; i < size && picker->count < lines; i++) {
-    if (picker->data[i] != '\n') continue;
-    picker->data[i] = 0;
-    picker->offsets[picker->count++] = start;
-    start = i + 1;
-  }
+  const char *locale = s_language[0] ? s_language : i18n_get_system_locale();
+  picker->count = station_data_parse(picker->data, size, picker->offsets, lines, locale);
   return picker->count > 0;
+}
+
+static const char *canonical_at(uint16_t index) { return s_picker->data + s_picker->offsets[index].name; }
+
+static const char *recent_label(uint16_t index) {
+  const char *name = s_picker->recents.names[index];
+  for (uint16_t i = 0; i < s_picker->count; i++)
+    if (strcmp(name, canonical_at(i)) == 0) return name_at(i);
+  return name;
 }
 
 static void remember(const char *name) {
@@ -237,7 +239,7 @@ static void draw_row(GContext *ctx, const Layer *cell, MenuIndex *index, void *c
   graphics_context_set_text_color(ctx, foreground);
 
   char label[STATION_NAME_MAX + 4], count[8] = "";
-  if (row->kind == RowRecent) snprintf(label, sizeof(label), "%s", s_picker->recents.names[row->first]);
+  if (row->kind == RowRecent) snprintf(label, sizeof(label), "%s", recent_label(row->first));
   else if (row->kind == RowStation) snprintf(label, sizeof(label), "%s", name_at(row->first));
   else {
     char prefix[STATION_NAME_MAX];
@@ -269,13 +271,14 @@ static void select_row(MenuLayer *layer, MenuIndex *index, void *context) {
   const Row *row = row_at(index);
   if (!row) return;
   if (row->kind == RowGroup) { zoom_in(row); return; }
-  char name[STATION_NAME_MAX];
-  snprintf(name, sizeof(name), "%s", row->kind == RowRecent ? s_picker->recents.names[row->first] : name_at(row->first));
+  char name[STATION_NAME_MAX], label[STATION_NAME_MAX];
+  snprintf(name, sizeof(name), "%s", row->kind == RowRecent ? s_picker->recents.names[row->first] : canonical_at(row->first));
+  snprintf(label, sizeof(label), "%s", row->kind == RowRecent ? recent_label(row->first) : name_at(row->first));
   remember(name);
   StationPickedHandler handler = s_picker->handler;
   void *handler_context = s_picker->context;
   window_stack_pop(true);  // frees s_picker
-  if (handler) handler(name, handler_context);
+  if (handler) handler(name, label, handler_context);
 }
 
 static void back_click(ClickRecognizerRef recognizer, void *context) {

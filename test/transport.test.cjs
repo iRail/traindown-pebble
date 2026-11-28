@@ -8,7 +8,7 @@ function harness(request, send) {
     storage: { getItem: function (key) { return values[key]; }, setItem: function (key, value) { values[key] = value; } },
     send: send || function (message, ok) { messages.push(message); ok(); }, request: request
   });
-  transport.configure({ from: 'Gent-Sint-Pieters', to: 'Liège-Guillemins' });
+  transport.configure({ from: 'Gent-Sint-Pieters', to: 'Luik-Guillemins' });
   return { transport: transport, messages: messages, values: values };
 }
 
@@ -20,12 +20,12 @@ test('phone sends an atomic board in order and reverses the saved route', functi
       delay: 120, platform: '8', train: 'IC 123', transfers: 1, canceled: true }] });
   });
   h.transport.refresh(true);
-  assert.deepEqual(requested, { from: 'Liège-Guillemins', to: 'Gent-Sint-Pieters' });
+  assert.deepEqual(requested, { from: 'Luik-Guillemins', to: 'Gent-Sint-Pieters', language: 'nl' });
   assert.deepEqual(h.messages.map(function (m) { return m.Kind; }), [0, 1, 2, 3]);
   assert.equal(h.messages[2].Canceled, 1);
   assert.equal(h.messages[2].Departure, 1794305000);
   assert.equal(h.messages[1].Token, h.messages[3].Token);
-  assert.equal(JSON.parse(h.values.route).from, 'Liège-Guillemins');
+  assert.equal(JSON.parse(h.values.route).from, 'Luik-Guillemins');
 });
 
 test('a failed Bluetooth row never commits a partial board', function () {
@@ -73,7 +73,7 @@ test('changing settings during a request skips obsolete results and plans the ne
   assert.equal(routes.length, 1);
   callbacks[0](null, { updated: 123, journeys: [] });
   assert.equal(routes.length, 2);
-  assert.deepEqual(routes[1], { from: 'Leuven', to: 'Gent' });
+  assert.deepEqual(routes[1], { from: 'Leuven', to: 'Gent', language: 'nl' });
   callbacks[1](null, { updated: 124, journeys: [] });
   assert.deepEqual(h.messages.filter(function (m) { return m.Kind === 1; }).map(function (m) { return m.From; }), ['Leuven']);
 });
@@ -86,7 +86,7 @@ test('without a saved route the phone plans Ghent to Brussels South', function (
     request: function (route, done) { requested = route; done(null, { updated: 1, journeys: [] }); }
   });
   transport.refresh(false);
-  assert.deepEqual(requested, { from: 'Gent-Sint-Pieters', to: 'Brussel-Zuid' });
+  assert.deepEqual(requested, { from: 'Gent-Sint-Pieters', to: 'Brussel-Zuid', language: 'nl' });
 });
 
 test('a route picked on the watch is saved, planned and sends layovers with each journey', function () {
@@ -100,7 +100,7 @@ test('a route picked on the watch is saved, planned and sends layovers with each
     ] });
   });
   h.transport.select('Antwerpen-Centraal', 'Luik-Guillemins');
-  assert.deepEqual(requested, { from: 'Antwerpen-Centraal', to: 'Luik-Guillemins' });
+  assert.deepEqual(requested, { from: 'Antwerpen-Centraal', to: 'Luik-Guillemins', language: 'nl' });
   assert.equal(JSON.parse(h.values.route).to, 'Luik-Guillemins');
   var rows = h.messages.filter(function (m) { return m.Kind === 2; });
   assert.equal(rows[0].Via, 'Brussel-Zuid, Leuven');
@@ -262,6 +262,59 @@ test('reversing a route during a refresh saves and plans the reversal', function
   h.transport.refresh(false);
   h.transport.refresh(true);
   requests[0].done(null, { updated: 123, journeys: [] });
-  assert.deepEqual(requests[1].route, { from: 'Liège-Guillemins', to: 'Gent-Sint-Pieters' });
+  assert.deepEqual(requests[1].route, { from: 'Luik-Guillemins', to: 'Gent-Sint-Pieters', language: 'nl' });
   requests[1].done(null, { updated: 124, journeys: [] });
+});
+
+test('watch language defaults and explicit preferences localize labels while routes stay stable', function () {
+  var locale = 'fr_FR', values = {}, requests = [], messages = [];
+  var transport = core.createTransport({
+    storage: { getItem: k => values[k], setItem: (k, v) => { values[k] = v; } },
+    watchLanguage: () => locale,
+    send: (m, ok) => { messages.push(m); ok(); },
+    request: (route, done) => { requests.push(route); done(null, { updated: 1, journeys: [] }); }
+  });
+  transport.refresh(false);
+  assert.equal(requests.at(-1).language, 'fr');
+  var board = messages.find(m => m.Kind === 1);
+  assert.equal(board.From, 'Gent-Sint-Pieters');
+  assert.equal(board.FromLabel, 'Gand-Saint-Pierre');
+  assert.equal(board.ToLabel, 'Bruxelles-Midi');
+  assert.equal(board.Language, 'fr');
+  assert.equal(transport.preference(), 'auto');
+  transport.configure({ from: 'Gand-Saint-Pierre', to: 'Bruxelles-Midi', language: 'en' });
+  transport.refresh(true);
+  assert.deepEqual(requests.at(-1), { from: 'Brussel-Zuid', to: 'Gent-Sint-Pieters', language: 'en' });
+  transport.select('Leuven', 'Luik-Guillemins');
+  assert.equal(requests.at(-1).language, 'en', 'Watch selection must retain the preference');
+  assert.equal(transport.preference(), 'en');
+  locale = 'de_DE';
+  transport.refresh(false);
+  assert.equal(requests.at(-1).language, 'en');
+  transport.configure({ from: 'Leuven', to: 'Luik-Guillemins', language: 'auto' });
+  transport.refresh(false);
+  assert.equal(requests.at(-1).language, 'de');
+  assert.equal(transport.preference(), 'auto');
+});
+
+test('language changes cancel obsolete results even when the endpoints stay the same', async function () {
+  var requests = [], cancels = 0, values = {}, messages = [];
+  var transport = core.createTransport({
+    storage: { getItem: k => values[k], setItem: (k, v) => { values[k] = v; } },
+    send: (m, ok) => { messages.push(m); ok(); }, cancel: () => { cancels++; },
+    request: (route, done, preview) => requests.push({ route, done, preview })
+  });
+  transport.refresh(false);
+  transport.configure({ from: 'Gent-Sint-Pieters', to: 'Brussel-Zuid', language: 'fr' });
+  transport.refresh(false);
+  assert.equal(cancels, 1);
+  assert.equal(await requests[0].preview({ updated: 0, updating: true, journeys: [] }), false);
+  requests[0].done(new Error('Canceled'));
+  assert.equal(requests[1].route.language, 'fr');
+  requests[1].done(null, { updated: 1, journeys: [] });
+  assert.deepEqual(messages.filter(m => m.Kind === 1).map(m => m.Language), ['fr']);
+  const saved = { ...values };
+  assert.throws(() => transport.configure({ from: 'Leuven', to: 'Gent', language: 'unknown' }), /supported language/);
+  assert.deepEqual(values, saved, 'Invalid settings must not partially save a route or preference');
+  assert.throws(() => transport.configure({ from: 'Brussel-Zuid', to: 'Bruxelles-Midi' }), /different/);
 });
