@@ -7,7 +7,7 @@
 #define MAX_LAYOVERS 4
 #define CACHE_META 100
 #define CACHE_ROW 101
-#define CACHE_VERSION 3
+#define CACHE_VERSION 4
 #define COMMAND_REFRESH 1
 #define COMMAND_SET_ROUTE 3
 
@@ -22,7 +22,7 @@ typedef struct {
   uint32_t version, updated;
   uint8_t count;
   char from[STATION_NAME_MAX], to[STATION_NAME_MAX];
-  char from_label[STATION_NAME_MAX], to_label[STATION_NAME_MAX], language[3];
+  char from_label[STATION_NAME_MAX], to_label[STATION_NAME_MAX], language[3], network[12];
 } Board;
 
 static Window *s_window;
@@ -44,6 +44,7 @@ static time_t s_requested;
 // The route being shown. Each board carries its own names, which replace these.
 static char s_from[STATION_NAME_MAX] = "Gent-Sint-Pieters", s_to[STATION_NAME_MAX] = "Brussel-Zuid";
 static char s_from_label[STATION_NAME_MAX] = "Gent-Sint-Pieters", s_to_label[STATION_NAME_MAX] = "Brussel-Zuid";
+static char s_network[12] = "be-sncb";
 static char s_status[64] = "Waiting for phone app";
 
 typedef enum { ZoneNone, ZoneFrom, ZoneTo } Zone;
@@ -390,6 +391,7 @@ static void set_route(const char *from, const char *to, const char *from_label, 
   DictionaryIterator *iter;
   if (app_message_outbox_begin(&iter) != APP_MSG_OK || !iter) return;
   dict_write_int32(iter, MESSAGE_KEY_Command, COMMAND_SET_ROUTE);
+  dict_write_cstring(iter, MESSAGE_KEY_Network, s_network);
   dict_write_cstring(iter, MESSAGE_KEY_From, from);
   dict_write_cstring(iter, MESSAGE_KEY_To, to);
   if (app_message_outbox_send() != APP_MSG_OK) return;
@@ -461,9 +463,53 @@ static void buzz_on_change(const Train *before, const Train *after) {
   else if (!after->canceled && before->delay != after->delay) vibes_short_pulse();
 }
 
+static void read_route(DictionaryIterator *iter, Board *board) {
+  copy_text(iter, MESSAGE_KEY_From, board->from, sizeof(board->from));
+  copy_text(iter, MESSAGE_KEY_To, board->to, sizeof(board->to));
+  snprintf(board->from_label, sizeof(board->from_label), "%s", board->from);
+  snprintf(board->to_label, sizeof(board->to_label), "%s", board->to);
+  snprintf(board->network, sizeof(board->network), "be-sncb");
+  copy_text(iter, MESSAGE_KEY_FromLabel, board->from_label, sizeof(board->from_label));
+  copy_text(iter, MESSAGE_KEY_ToLabel, board->to_label, sizeof(board->to_label));
+  copy_text(iter, MESSAGE_KEY_Language, board->language, sizeof(board->language));
+  copy_text(iter, MESSAGE_KEY_Network, board->network, sizeof(board->network));
+}
+
+static void show_route(const Board *board) {
+  snprintf(s_from, sizeof(s_from), "%s", board->from);
+  snprintf(s_to, sizeof(s_to), "%s", board->to);
+  snprintf(s_from_label, sizeof(s_from_label), "%s", board->from_label);
+  snprintf(s_to_label, sizeof(s_to_label), "%s", board->to_label);
+  snprintf(s_network, sizeof(s_network), "%s", board->network);
+  station_picker_set_network(s_network);
+  station_picker_set_language(board->language);
+}
+
 static void inbox(DictionaryIterator *iter, void *context) {
   s_ready = true;
   int kind = number(iter, MESSAGE_KEY_Kind);
+  if (kind == 9) {  // A new system is usable in the picker even before planning finishes.
+    Board route = { 0 };
+    read_route(iter, &route);
+    const bool changed = strcmp(s_network, route.network) != 0 ||
+                         strcmp(s_from, route.from) != 0 || strcmp(s_to, route.to) != 0;
+    show_route(&route);
+    if (changed) {
+      memset(&s_board, 0, sizeof(s_board));
+      memset(s_platform_changed, 0, sizeof(s_platform_changed));
+      persist_delete(CACHE_META);
+      s_selected = 0;
+    }
+    s_board_token = 0;
+    s_token = -1;
+    s_received = 0;
+    s_route_pending = false;
+    s_stale = s_loading = true;
+    s_requested = time(NULL);
+    snprintf(s_status, sizeof(s_status), "Updating...");
+    redraw();
+    return;
+  }
   if (kind >= 4) {  // trip overview data
     detail_handle_message(iter, kind);
     return;
@@ -482,14 +528,8 @@ static void inbox(DictionaryIterator *iter, void *context) {
     s_pending.version = CACHE_VERSION;
     s_pending.updated = number(iter, MESSAGE_KEY_Updated);
     s_pending_freshness = number(iter, MESSAGE_KEY_Freshness);
-    copy_text(iter, MESSAGE_KEY_From, s_pending.from, sizeof(s_pending.from));
-    copy_text(iter, MESSAGE_KEY_To, s_pending.to, sizeof(s_pending.to));
-    snprintf(s_pending.from_label, sizeof(s_pending.from_label), "%s", s_pending.from);
-    snprintf(s_pending.to_label, sizeof(s_pending.to_label), "%s", s_pending.to);
-    copy_text(iter, MESSAGE_KEY_FromLabel, s_pending.from_label, sizeof(s_pending.from_label));
-    copy_text(iter, MESSAGE_KEY_ToLabel, s_pending.to_label, sizeof(s_pending.to_label));
-    copy_text(iter, MESSAGE_KEY_Language, s_pending.language, sizeof(s_pending.language));
-    if (s_route_pending && (strcmp(s_pending.from, s_from) != 0 || strcmp(s_pending.to, s_to) != 0)) {
+    read_route(iter, &s_pending);
+    if (s_route_pending && strcmp(s_pending.network, s_network) == 0 && (strcmp(s_pending.from, s_from) != 0 || strcmp(s_pending.to, s_to) != 0)) {
       // A board for the route we just left, still in flight. Wait for the new one.
       s_token = -1;
       return;
@@ -515,11 +555,12 @@ static void inbox(DictionaryIterator *iter, void *context) {
              s_received == (1 << s_pending.count) - 1) {
     // A refresh of the same route must not move the user off the journey they are following.
     const bool follow = s_board.count > 0 && s_selected < s_board.count &&
+                        strcmp(s_board.network, s_pending.network) == 0 &&
                         strcmp(s_board.from, s_pending.from) == 0 && strcmp(s_board.to, s_pending.to) == 0;
     const bool live = s_board_token != 0;  // the old board came from the phone, not from the cache
     const Train followed = follow ? s_trains[s_selected] : (Train) { 0 };
     // The journeys of the old board, to find out which platforms changed.
-    const bool same_route = s_board.count > 0 && strcmp(s_board.from, s_pending.from) == 0 &&
+    const bool same_route = s_board.count > 0 && strcmp(s_board.network, s_pending.network) == 0 && strcmp(s_board.from, s_pending.from) == 0 &&
                             strcmp(s_board.to, s_pending.to) == 0;
     const int previous_count = same_route ? s_board.count : 0;
     Train previous[MAX_TRAINS];
@@ -528,11 +569,7 @@ static void inbox(DictionaryIterator *iter, void *context) {
     memcpy(previous_changed, s_platform_changed, sizeof(previous_changed));
     s_board = s_pending;
     memcpy(s_trains, s_rows, sizeof(s_trains));
-    snprintf(s_from, sizeof(s_from), "%s", s_board.from);
-    snprintf(s_to, sizeof(s_to), "%s", s_board.to);
-    snprintf(s_from_label, sizeof(s_from_label), "%s", s_board.from_label);
-    snprintf(s_to_label, sizeof(s_to_label), "%s", s_board.to_label);
-    station_picker_set_language(s_board.language);
+    show_route(&s_board);
     s_route_pending = false;
     s_board_token = s_token;
     s_selected = 0;
@@ -662,11 +699,7 @@ static void load_cache(void) {
     }
   }
   if (s_board.from[0] && s_board.to[0]) {
-    snprintf(s_from, sizeof(s_from), "%s", s_board.from);
-    snprintf(s_to, sizeof(s_to), "%s", s_board.to);
-    snprintf(s_from_label, sizeof(s_from_label), "%s", s_board.from_label);
-    snprintf(s_to_label, sizeof(s_to_label), "%s", s_board.to_label);
-    station_picker_set_language(s_board.language);
+    show_route(&s_board);
   }
 }
 

@@ -6,7 +6,8 @@ on:
     paths:
       - src/**
       - test/**
-      - resources/stations.csv
+      - resources/stations*
+      - datasets/networks.json
       - scripts/build-stations.mjs
       - package.json
       - package-lock.json
@@ -15,7 +16,8 @@ on:
     paths:
       - src/**
       - test/**
-      - resources/stations.csv
+      - resources/stations*
+      - datasets/networks.json
       - scripts/build-stations.mjs
       - package.json
       - package-lock.json

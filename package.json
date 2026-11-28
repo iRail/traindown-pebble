@@ -49,7 +49,8 @@
             "Freshness",
             "Language",
             "FromLabel",
-            "ToLabel"
+            "ToLabel",
+            "Network"
         ],
         "projectType": "native",
         "resources": {
@@ -57,13 +58,28 @@
                 {
                     "type": "raw",
                     "name": "STATIONS",
-                    "file": "stations.csv"
+                    "file": "stations.bin"
                 },
                 {
                     "type": "bitmap",
                     "name": "MENU_ICON",
                     "file": "menu_icon.png",
                     "menuIcon": true
+                },
+                {
+                    "type": "raw",
+                    "name": "STATIONS_NL",
+                    "file": "stations-nl-rail.bin"
+                },
+                {
+                    "type": "raw",
+                    "name": "STATIONS_FR",
+                    "file": "stations-fr-sncf.bin"
+                },
+                {
+                    "type": "raw",
+                    "name": "STATIONS_FI",
+                    "file": "stations-fi-rail.bin"
                 }
             ]
         },
@@ -82,7 +98,7 @@
             "watchface": false
         }
     },
-    "version": "1.4.0",
+    "version": "2.0.0",
     "devDependencies": {
         "esbuild": "^0.28.2",
         "playwright-core": "^1.65.0"

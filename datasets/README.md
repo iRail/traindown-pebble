@@ -39,7 +39,7 @@ Each run publishes connections **departing in `[build start, build start + 48 ho
 
 Only GTFS rail routes (`route_type=2` or extended types `100–199`) are retained. Bus replacement routes, metros, trams, buses and ferries are excluded. Trips without service in the conversion horizon, unrelated stops and unrelated transfers are removed before conversion. Parent stations and raw GTFS identifiers are preserved. Relevant frequency-based services and pathways currently fail conversion rather than being silently dropped, because the pinned converter does not implement them.
 
-The exported station JSON preserves station IDs, full Unicode names and coordinates. It is sorted for discovery; the watch will need its own font, sorting and memory handling when consuming it. The phone uses `@irail/planner` 0.3.0 and its planner adapter can load a selected manifest. The production settings and embedded station picker still default to Belgium; adding network selection remains separate app work.
+The exported station JSON preserves station IDs, full Unicode names and coordinates. It is sorted for discovery. The phone uses `@irail/planner` 0.3.0 and loads the manifest selected in the settings system picker. `node scripts/build-stations.mjs` generates compact offline watch indexes for the same four systems, with font and buffer limits applied; rebuild the app to ship station changes. New installs guess a system from the phone/watch locale, while existing saved Belgian routes remain unchanged.
 
 A daily refresh of a 48-hour export leaves roughly 24 hours of future coverage just before the next run. A failed run consumes that margin. Clients must inspect `coverageStart` and `coverageEnd` instead of assuming the dataset always extends 48 hours ahead.
 

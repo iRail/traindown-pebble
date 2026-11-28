@@ -14,7 +14,7 @@ const context = vm.createContext({
   },
   Pebble: {
     addEventListener: (key, fn) => { events[key] = fn; },
-    getActiveWatchInfo: () => ({ platform: 'flint', language: 'de_DE' }),
+    getActiveWatchInfo: () => ({ platform: 'flint', language: 'de_BE' }),
     getAccountToken: () => '', getWatchToken: () => '',
     openURL: url => { configUrl = url; },
     sendAppMessage: (msg, ok) => { messages.push(msg); setTimeout(ok, 1); }

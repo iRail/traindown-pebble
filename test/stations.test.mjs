@@ -6,12 +6,12 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
-import { fold, stationNames, stationTable, stationCsv } from '../scripts/build-stations.mjs';
+import { fold, stationNames, stationTable, stationCsv, stationPack } from '../scripts/build-stations.mjs';
 
 const table = JSON.parse(readFileSync(new URL('../src/pkjs/station-names.json', import.meta.url), 'utf8'));
 const names = table.rows.map(row => row[0]);
 
-test('the embedded station list is sorted by folded name, which the watch relies on', () => {
+test('the default station table has a deterministic folded order', () => {
   const keys = names.map(fold);
   assert.deepEqual(keys, [...keys].sort());
   assert.equal(new Set(names).size, names.length);
@@ -57,27 +57,38 @@ test('generation joins translations by station ID and falls back for missing or 
   assert.equal(stationCsv({ columns: ['name', 'fr'], rows: [['A, B', 'A "B"']] }), 'name,fr\n"A, B","A ""B"""\n');
 });
 
-test('the native watch parser sorts every language, preserves route keys and handles CSV escaping', async t => {
+test('the native watch index reads each system and language with bounded memory and stable route keys', async t => {
   const exec = promisify(execFile);
   const dir = await mkdtemp(path.join(os.tmpdir(), 'traindown-stations-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const binary = path.join(dir, 'stations');
   await exec(process.env.CC || 'cc', ['-std=c99', '-Wall', '-Wextra', '-Werror', '-I', 'src/c',
     'src/c/station-data.c', 'test/fixtures/station-data.c', '-o', binary]);
-  for (const language of ['nl', 'fr', 'en', 'de', 'fr_FR', 'en-US', 'es']) {
-    const column = Math.max(0, table.columns.indexOf(language.split(/[-_]/)[0]));
-    const expected = table.rows.map(row => [row[0], row[column] || row[0]]).sort((a, b) => {
-      const x = fold(a[1]), y = fold(b[1]);
-      return x < y ? -1 : x > y ? 1 : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0;
-    });
-    const { stdout } = await exec(binary, ['resources/stations.csv', language]);
-    assert.deepEqual(stdout.trimEnd().split('\n').map(line => line.split('\t')), expected, language);
+  const foreign = JSON.parse(readFileSync('src/pkjs/network-stations.json', 'utf8'));
+  for (const [network, data] of Object.entries({ 'be-sncb': table, ...foreign })) {
+    const stem = network === 'be-sncb' ? 'resources/stations' : `resources/stations-${network}`;
+    assert.equal(readFileSync(`${stem}.csv`, 'utf8'), stationCsv(data));
+    assert.deepEqual(readFileSync(`${stem}.bin`), stationPack(data));
+    for (const language of ['nl', 'fr', 'en', 'de', 'fr_FR', 'en-US', 'es']) {
+      const column = Math.max(0, data.columns.indexOf(language.split(/[-_]/)[0]));
+      const expected = data.rows.map(row => [row[0], row[column] || row[0]]).sort((a, b) => {
+        const x = fold(a[1]), y = fold(b[1]);
+        return x < y ? -1 : x > y ? 1 : a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0;
+      });
+      const { stdout } = await exec(binary, [`${stem}.bin`, language]);
+      assert.deepEqual(stdout.trimEnd().split('\n').map(line => line.split('\t')), expected, `${network}/${language}`);
+    }
   }
-  const csv = path.join(dir, 'quoted.csv');
-  await writeFile(csv, 'name,fr\r\n"B, C","A ""B"""\r\nA,');
-  assert.equal((await exec(binary, [csv, 'fr'])).stdout, 'A\tA\nB, C\tA "B"\n');
-  await writeFile(csv, 'name,fr\nA,"unterminated');
-  await assert.rejects(exec(binary, [csv, 'fr']));
-  await writeFile(csv, 'name,fr\nA,B,Extra\n');
-  await assert.rejects(exec(binary, [csv, 'fr']));
+  const malformed = path.join(dir, 'broken.bin');
+  await writeFile(malformed, Buffer.from('TDS1'));
+  await assert.rejects(exec(binary, [malformed, 'fr']));
+  const corrupt = Buffer.from(stationPack(table));
+  corrupt.writeUInt32LE(corrupt.length + 1, 8);
+  await writeFile(malformed, corrupt);
+  await assert.rejects(exec(binary, [malformed, 'es']));
+  // Every read in the fixture is capped at 220 bytes, even for the >100 KB
+  // French resource; no list-sized allocation is needed on the watch.
+  const total = ['resources/stations.bin', ...Object.keys(foreign).map(id => `resources/stations-${id}.bin`)]
+    .reduce((sum, file) => sum + readFileSync(file).length, 0);
+  assert(total < 240 * 1024, 'Leave room for the menu icon in the 256 KB resource limit');
 });

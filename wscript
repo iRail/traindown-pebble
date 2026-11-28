@@ -38,7 +38,7 @@ def build(ctx):
     phone_js = ctx.path.get_bld().make_node('pebble-js-app.js')
     phone_map = ctx.path.get_bld().make_node('pebble-js-app.js.map')
     sources = ctx.path.ant_glob(['src/pkjs/**/*.js', 'src/pkjs/**/*.mjs', 'src/pkjs/**/*.json'])
-    sources += [ctx.path.find_node('scripts/build-phone.mjs'), ctx.path.find_node('package-lock.json'),
+    sources += [ctx.path.find_node('scripts/build-phone.mjs'), ctx.path.find_node('datasets/networks.json'), ctx.path.find_node('package-lock.json'),
                 ctx.path.find_node('node_modules/@rebble/clay/dist.zip'),
                 ctx.path.get_bld().make_node('js/message_keys.json')]
     ctx(rule=build_phone, source=sources, target=[phone_js, phone_map], name='phone_companion')

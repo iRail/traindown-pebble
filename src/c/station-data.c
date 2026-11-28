@@ -1,6 +1,5 @@
 #include "station-data.h"
 #include <stdbool.h>
-#include <stdlib.h>
 #include <string.h>
 
 char station_fold_next(const char **text) {
@@ -16,77 +15,75 @@ char station_fold_next(const char **text) {
   return c >= 'A' && c <= 'Z' ? (char)(c + 32) : (char)c;
 }
 
-// Both pointers advance through the same buffer; unescaping never grows it.
-// Return the delimiter before replacing it with a NUL.
-static int field(char **read, char **write, char **value) {
-  char *r = *read, *w = *write;
-  *value = w;
-  bool quoted = *r == '"';
-  if (quoted) r++;
-  while (*r) {
-    if (quoted && *r == '"') {
-      r++;
-      if (*r == '"') { *w++ = *r++; continue; }
-      quoted = false;
-      break;
-    }
-    if (!quoted && (*r == ',' || *r == '\r' || *r == '\n')) break;
-    *w++ = *r++;
-  }
-  if (quoted) return -1;
-  int delimiter = (unsigned char)*r;
-  if (delimiter && delimiter != ',' && delimiter != '\r' && delimiter != '\n') return -1;
-  if (*r) { if (*r++ == '\r' && *r == '\n') r++; }
-  *w++ = 0;
-  *read = r;
-  *write = w;
-  return delimiter;
+static uint32_t uint32_le(const uint8_t *bytes) {
+  return (uint32_t)bytes[0] | ((uint32_t)bytes[1] << 8) | ((uint32_t)bytes[2] << 16) | ((uint32_t)bytes[3] << 24);
 }
 
-static const char *sort_data;
-static int compare(const void *left, const void *right) {
-  const StationEntry *a = left, *b = right;
-  const char *x = sort_data + a->label, *y = sort_data + b->label;
+bool station_catalog_open(StationCatalog *catalog, StationRead read, void *context, uint32_t size, const char *locale) {
+  uint8_t header[8];
+  if (size < sizeof(header) || read(context, 0, header, sizeof(header)) != sizeof(header) ||
+      memcmp(header, "TDS1", 4) != 0 || header[6] != 5) return false;
+  uint16_t count = header[4] | ((uint16_t)header[5] << 8);
+  if (!count || size < 8 + (uint32_t)count * 5 * 4) return false;
+  uint8_t language = 0;
+  static const char *codes[] = { "", "nl", "fr", "en", "de" };
+  for (int i = 1; i < 5; i++) {
+    if (locale && strncmp(locale, codes[i], 2) == 0 &&
+        (!locale[2] || locale[2] == '-' || locale[2] == '_')) language = i;
+  }
+  *catalog = (StationCatalog){ read, context, size, count, language };
+  return true;
+}
+
+static bool read_record(const StationCatalog *catalog, uint16_t index, uint8_t order, char *name, char *label) {
+  name[0] = label[0] = 0;
+  if (index >= catalog->count) return false;
+  uint8_t bytes[4];
+  uint32_t position = 8 + ((uint32_t)order * catalog->count + index) * 4;
+  if (catalog->read(catalog->context, position, bytes, sizeof(bytes)) != sizeof(bytes)) return false;
+  uint32_t offset = uint32_le(bytes);
+  if (offset < 8 + (uint32_t)catalog->count * 5 * 4 || offset >= catalog->size) return false;
+  char record[5 * STATION_TEXT_MAX];
+  size_t size = catalog->size - offset;
+  if (size > sizeof(record)) size = sizeof(record);
+  if (catalog->read(catalog->context, offset, (uint8_t *)record, size) != size) return false;
+  const char *value = record, *end = record + size, *selected = record;
+  for (int i = 0; i < 5; i++) {
+    const char *zero = memchr(value, 0, end - value);
+    if (!zero || zero - value >= STATION_TEXT_MAX) return false;
+    if (i == catalog->language && *value) selected = value;
+    value = zero + 1;
+  }
+  if (!record[0]) return false;
+  strcpy(name, record);
+  strcpy(label, selected);
+  return true;
+}
+
+bool station_catalog_get(const StationCatalog *catalog, uint16_t index, char *name, char *label) {
+  return read_record(catalog, index, catalog->language, name, label);
+}
+
+static int compare_names(const char *a, const char *b) {
+  const char *x = a, *y = b;
   for (;;) {
     unsigned char cx = station_fold_next(&x), cy = station_fold_next(&y);
     if (cx != cy) return cx < cy ? -1 : 1;
-    if (!cx) return strcmp(sort_data + a->name, sort_data + b->name);
+    if (!cx) return strcmp(a, b);
   }
 }
 
-size_t station_data_parse(char *data, size_t size, StationEntry *entries, size_t capacity, const char *locale) {
-  if (!size || size >= 65536) return 0;
-  data[size] = 0;
-  char *read = data, *write = data, *value;
-  size_t column = 0, selected = 0, columns = 0, count = 0;
-  bool header = true;
-  char *name = NULL, *label = NULL;
-  do {
-    int delimiter = field(&read, &write, &value);
-    if (delimiter < 0) return 0;
-    if (header) {
-      if (column == 0 && strcmp(value, "name") != 0) return 0;
-      if (locale && strlen(value) == 2 && strncmp(value, locale, 2) == 0 &&
-          (!locale[2] || locale[2] == '_' || locale[2] == '-')) selected = column;
-    } else {
-      if (column == 0) name = value;
-      if (column == selected) label = value;
-    }
-    column++;
-    if (delimiter != ',') {
-      if (header) { columns = column; header = false; }
-      else {
-        if (column != columns || !name || !*name || strlen(name) >= 44 || count >= capacity) return 0;
-        if (!label || !*label || strlen(label) >= 44) label = name;
-        entries[count++] = (StationEntry){ (uint16_t)(name - data), (uint16_t)(label - data) };
-      }
-      column = 0;
-      name = label = NULL;
-    }
-    if (!delimiter || (!*read && delimiter != ',')) break;
-  } while (true);
-  sort_data = data;
-  qsort(entries, count, sizeof(*entries), compare);
-  sort_data = NULL;
-  return count;
+bool station_catalog_find(const StationCatalog *catalog, const char *name, char *label) {
+  uint16_t first = 0, last = catalog->count;
+  while (first < last) {
+    uint16_t middle = first + (last - first) / 2;
+    char found[STATION_TEXT_MAX];
+    if (!read_record(catalog, middle, 0, found, label)) return false;
+    int compared = compare_names(found, name);
+    if (compared == 0) return true;
+    if (compared < 0) first = middle + 1;
+    else last = middle;
+  }
+  label[0] = 0;
+  return false;
 }

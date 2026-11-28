@@ -3,8 +3,9 @@
 
 // Drill-down station picker.
 //
-// resources/stations.csv holds stable names and language overrides. The index
-// is sorted by the chosen label at load time. In that order all stations that
+// The station resources contain stable names and language overrides, with
+// an index sorted for each language. Only the current record is read into RAM.
+// In that order all stations that
 // start with a typed prefix form one contiguous range, so no search structure
 // is needed: a level is just (first, last, prefix length). A level with many
 // stations lists the groups of the next letter ("Br...  12"); a level with few
@@ -38,14 +39,14 @@ typedef struct {
 typedef struct {
   Window *window;
   MenuLayer *menu;
-  char *data;
-  StationEntry *offsets;
+  ResHandle resource;
+  StationCatalog stations;
   uint16_t count;
   Level levels[MAX_DEPTH];
   int depth;
   Row rows[MAX_ROWS];
   int row_count, recent_rows;
-  Recents recents;
+  Recents recents, recent_labels;
   char title[12];
   StationPickedHandler handler;
   void *context;
@@ -57,11 +58,19 @@ static Picker *s_picker;
 
 #define fold_next station_fold_next
 static char s_language[3];
+static char s_network[12] = "be-sncb";
+static char s_name_buffer[STATION_NAME_MAX], s_label_buffer[STATION_NAME_MAX];
+
+void station_picker_set_network(const char *network) {
+  if (!network || !network[0] || strcmp(s_network, network) == 0) return;
+  if (s_picker && window_stack_get_top_window() == s_picker->window) window_stack_pop(true);
+  snprintf(s_network, sizeof(s_network), "%s", network);
+}
 
 void station_picker_set_language(const char *language) {
   if (!language || !language[0]) return;
   if (strncmp(s_language, language, 2) == 0) return;
-  if (s_picker) window_stack_pop(true);
+  if (s_picker && window_stack_get_top_window() == s_picker->window) window_stack_pop(true);
   snprintf(s_language, sizeof(s_language), "%.2s", language);
 }
 
@@ -72,7 +81,10 @@ static void fold_into(const char *name, char *out, size_t size) {
   out[i] = 0;
 }
 
-static const char *name_at(uint16_t index) { return s_picker->data + s_picker->offsets[index].label; }
+static const char *name_at(uint16_t index) {
+  station_catalog_get(&s_picker->stations, index, s_name_buffer, s_label_buffer);
+  return s_label_buffer;
+}
 
 // The first `folded` folded characters of `name`, as display text.
 static void display_prefix(const char *name, int folded, char *out, size_t size) {
@@ -86,29 +98,37 @@ static void display_prefix(const char *name, int folded, char *out, size_t size)
 
 // ---- data ------------------------------------------------------------------
 
-static bool load_stations(Picker *picker) {
-  ResHandle handle = resource_get_handle(RESOURCE_ID_STATIONS);
-  size_t size = resource_size(handle);
-  picker->data = malloc(size + 1);
-  if (!picker->data) return false;
-  size = resource_load(handle, (uint8_t *)picker->data, size);
-  picker->data[size] = 0;
-  size_t lines = 1;
-  for (size_t i = 0; i < size; i++) if (picker->data[i] == '\n') lines++;
-  picker->offsets = malloc(sizeof(StationEntry) * lines);
-  if (!picker->offsets) return false;
-  const char *locale = s_language[0] ? s_language : i18n_get_system_locale();
-  picker->count = station_data_parse(picker->data, size, picker->offsets, lines, locale);
-  return picker->count > 0;
+static size_t read_stations(void *context, uint32_t offset, uint8_t *buffer, size_t size) {
+  Picker *picker = context;
+  return resource_load_byte_range(picker->resource, offset, buffer, size);
 }
 
-static const char *canonical_at(uint16_t index) { return s_picker->data + s_picker->offsets[index].name; }
+static bool load_stations(Picker *picker) {
+  uint32_t id = RESOURCE_ID_STATIONS;
+  if (strcmp(s_network, "nl-rail") == 0) id = RESOURCE_ID_STATIONS_NL;
+  else if (strcmp(s_network, "fr-sncf") == 0) id = RESOURCE_ID_STATIONS_FR;
+  else if (strcmp(s_network, "fi-rail") == 0) id = RESOURCE_ID_STATIONS_FI;
+  picker->resource = resource_get_handle(id);
+  const char *locale = s_language[0] ? s_language : i18n_get_system_locale();
+  if (!station_catalog_open(&picker->stations, read_stations, picker, resource_size(picker->resource), locale)) return false;
+  picker->count = picker->stations.count;
+  return true;
+}
+
+static const char *canonical_at(uint16_t index) {
+  station_catalog_get(&s_picker->stations, index, s_name_buffer, s_label_buffer);
+  return s_name_buffer;
+}
 
 static const char *recent_label(uint16_t index) {
-  const char *name = s_picker->recents.names[index];
-  for (uint16_t i = 0; i < s_picker->count; i++)
-    if (strcmp(name, canonical_at(i)) == 0) return name_at(i);
-  return name;
+  return s_picker->recent_labels.names[index];
+}
+
+static int recent_key(void) {
+  if (strcmp(s_network, "nl-rail") == 0) return RECENT_KEY + 1;
+  if (strcmp(s_network, "fr-sncf") == 0) return RECENT_KEY + 2;
+  if (strcmp(s_network, "fi-rail") == 0) return RECENT_KEY + 3;
+  return RECENT_KEY;
 }
 
 static void remember(const char *name) {
@@ -117,7 +137,7 @@ static void remember(const char *name) {
   for (int i = 0; i < MAX_RECENT; i++) if (strcmp(recents->names[i], name) == 0) { slot = i; break; }
   for (int i = slot; i > 0; i--) memcpy(recents->names[i], recents->names[i - 1], STATION_NAME_MAX);
   snprintf(recents->names[0], STATION_NAME_MAX, "%s", name);
-  persist_write_data(RECENT_KEY, recents, sizeof(*recents));
+  persist_write_data(recent_key(), recents, sizeof(*recents));
 }
 
 // ---- levels ------------------------------------------------------------------
@@ -329,8 +349,6 @@ static void window_unload(Window *window) {
   s_picker = NULL;
   menu_layer_destroy(picker->menu);
   window_destroy(picker->window);
-  free(picker->offsets);
-  free(picker->data);
   free(picker);
 }
 
@@ -340,8 +358,6 @@ void station_picker_push(const char *title, const char *current, StationPickedHa
   if (!picker) return;
   s_picker = picker;
   if (!load_stations(picker)) {
-    free(picker->offsets);
-    free(picker->data);
     free(picker);
     s_picker = NULL;
     return;
@@ -351,7 +367,7 @@ void station_picker_push(const char *title, const char *current, StationPickedHa
   picker->context = context;
   picker->levels[0] = (Level){ .first = 0, .last = picker->count, .plen = 0 };
   Recents stored;
-  if (persist_read_data(RECENT_KEY, &stored, sizeof(stored)) == (int)sizeof(stored)) picker->recents = stored;
+  if (persist_read_data(recent_key(), &stored, sizeof(stored)) == (int)sizeof(stored)) picker->recents = stored;
   // The station being replaced goes first; the stored list follows without duplicates.
   if (current && current[0]) {
     Recents merged;
@@ -363,6 +379,10 @@ void station_picker_push(const char *title, const char *current, StationPickedHa
         memcpy(merged.names[used++], picker->recents.names[i], STATION_NAME_MAX);
     }
     picker->recents = merged;
+  }
+  for (int i = 0; i < MAX_RECENT; i++) {
+    if (!station_catalog_find(&picker->stations, picker->recents.names[i], picker->recent_labels.names[i]))
+      snprintf(picker->recent_labels.names[i], STATION_NAME_MAX, "%s", picker->recents.names[i]);
   }
   picker->window = window_create();
   window_set_window_handlers(picker->window, (WindowHandlers) { .load = window_load, .unload = window_unload });

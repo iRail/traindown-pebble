@@ -5,6 +5,7 @@
 
 typedef void (*StationPickedHandler)(const char *name, const char *label, void *context);
 
+void station_picker_set_network(const char *network);
 void station_picker_set_language(const char *language);
 
 // Pushes the drill-down station picker. `current` (may be NULL) is listed first

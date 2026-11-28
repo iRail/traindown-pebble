@@ -1,5 +1,5 @@
 // Bundle the production phone runtime, planner adapter and watch transport together.
-// Each run selects a timetable explicitly; the production app still defaults to Belgium.
+// Each run selects a system explicitly, as the production settings page does.
 import '../../src/pkjs/phone-runtime.js';
 import { createPlanner } from '@irail/planner';
 import { createPhonePlanner } from '../../src/pkjs/planner.mjs';

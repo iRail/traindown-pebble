@@ -409,3 +409,23 @@ test('both planning phases use the preferred language for trains, transfers and 
   for (const language of ['nl', 'en', 'de']) await query({ ...route, language });
   assert.deepEqual(plans, ['fr', 'fr', 'nl', 'en', 'de']);
 });
+
+test('the selected system changes the manifest and resets the previous system’s realtime age', async () => {
+  const manifests = [], previews = [];
+  const query = createPhonePlanner({ makePlanner: options => {
+    manifests.push(options.dataUrl);
+    return { init: async () => {}, connections: async () => [],
+      refreshRealtime: async () => [{ supported: true, timestamp: 1794304800 }] };
+  } });
+  await query(route);
+  for (const network of ['fi-rail', 'fr-sncf', 'nl-rail', 'be-sncb']) {
+    const initial = await query({ ...route, network }, board => { previews.push(board); });
+    assert.equal(initial.updated, 1794304800);
+  }
+  assert.deepEqual(manifests, [DATA_URL,
+    'https://irail.github.io/traindown-pebble/fi-rail/manifest.jsonld',
+    'https://irail.github.io/traindown-pebble/fr-sncf/manifest.jsonld',
+    'https://irail.github.io/traindown-pebble/nl-rail/manifest.jsonld', DATA_URL]);
+  assert(previews.every(board => board.updated === 0), 'Do not carry timestamps between systems');
+  await assert.rejects(query({ ...route, network: 'unsupported' }), /supported railway/);
+});

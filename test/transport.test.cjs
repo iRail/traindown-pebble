@@ -20,11 +20,11 @@ test('phone sends an atomic board in order and reverses the saved route', functi
       delay: 120, platform: '8', train: 'IC 123', transfers: 1, canceled: true }] });
   });
   h.transport.refresh(true);
-  assert.deepEqual(requested, { from: 'Luik-Guillemins', to: 'Gent-Sint-Pieters', language: 'nl' });
-  assert.deepEqual(h.messages.map(function (m) { return m.Kind; }), [0, 1, 2, 3]);
-  assert.equal(h.messages[2].Canceled, 1);
-  assert.equal(h.messages[2].Departure, 1794305000);
-  assert.equal(h.messages[1].Token, h.messages[3].Token);
+  assert.deepEqual(requested, { from: 'Luik-Guillemins', to: 'Gent-Sint-Pieters', language: 'nl', network: 'be-sncb' });
+  assert.deepEqual(h.messages.map(function (m) { return m.Kind; }), [0, 9, 1, 2, 3]);
+  assert.equal(h.messages[3].Canceled, 1);
+  assert.equal(h.messages[3].Departure, 1794305000);
+  assert.equal(h.messages[2].Token, h.messages[4].Token);
   assert.equal(JSON.parse(h.values.route).from, 'Luik-Guillemins');
 });
 
@@ -38,7 +38,7 @@ test('a failed Bluetooth row never commits a partial board', function () {
   });
   h.transport.refresh(false);
   assert.equal(kinds.includes(3), false);
-  assert.deepEqual(kinds, [0, 1, 2, 0]);
+  assert.deepEqual(kinds, [0, 9, 1, 2, 0]);
 });
 
 test('network errors and malformed data retain the previous watch board', function () {
@@ -73,7 +73,7 @@ test('changing settings during a request skips obsolete results and plans the ne
   assert.equal(routes.length, 1);
   callbacks[0](null, { updated: 123, journeys: [] });
   assert.equal(routes.length, 2);
-  assert.deepEqual(routes[1], { from: 'Leuven', to: 'Gent', language: 'nl' });
+  assert.deepEqual(routes[1], { from: 'Leuven', to: 'Gent', language: 'nl', network: 'be-sncb' });
   callbacks[1](null, { updated: 124, journeys: [] });
   assert.deepEqual(h.messages.filter(function (m) { return m.Kind === 1; }).map(function (m) { return m.From; }), ['Leuven']);
 });
@@ -86,7 +86,7 @@ test('without a saved route the phone plans Ghent to Brussels South', function (
     request: function (route, done) { requested = route; done(null, { updated: 1, journeys: [] }); }
   });
   transport.refresh(false);
-  assert.deepEqual(requested, { from: 'Gent-Sint-Pieters', to: 'Brussel-Zuid', language: 'nl' });
+  assert.deepEqual(requested, { from: 'Gent-Sint-Pieters', to: 'Brussel-Zuid', language: 'nl', network: 'be-sncb' });
 });
 
 test('a route picked on the watch is saved, planned and sends layovers with each journey', function () {
@@ -100,7 +100,7 @@ test('a route picked on the watch is saved, planned and sends layovers with each
     ] });
   });
   h.transport.select('Antwerpen-Centraal', 'Luik-Guillemins');
-  assert.deepEqual(requested, { from: 'Antwerpen-Centraal', to: 'Luik-Guillemins', language: 'nl' });
+  assert.deepEqual(requested, { from: 'Antwerpen-Centraal', to: 'Luik-Guillemins', language: 'nl', network: 'be-sncb' });
   assert.equal(JSON.parse(h.values.route).to, 'Luik-Guillemins');
   var rows = h.messages.filter(function (m) { return m.Kind === 2; });
   assert.equal(rows[0].Via, 'Brussel-Zuid, Leuven');
@@ -185,7 +185,7 @@ test('preview and refreshed boards commit separately and keep distinct detail sn
   var first = h.messages.find(function (m) { return m.Kind === 1; });
   assert.equal(first.Updated, 100);
   assert.equal(first.Freshness, 2);
-  assert.deepEqual(h.messages.map(function (m) { return m.Kind; }), [0, 1, 2, 3]);
+  assert.deepEqual(h.messages.map(function (m) { return m.Kind; }), [0, 9, 1, 2, 3]);
   var updated = overviewJourney(1);
   updated.legs[0].platform = '9';
   complete(null, { updated: 110, updating: false, cached: false, journeys: [updated] });
@@ -226,7 +226,7 @@ test('preview awaits the final Bluetooth acknowledgment and a failed row rejects
   await pending;
   assert.equal(committed, true);
   complete(new Error('Offline'));
-  assert.deepEqual(kinds, [0, 1, 3, 0]);
+  assert.deepEqual(kinds, [0, 9, 1, 3, 0]);
 
   h = harness(function (route, done, partial) { preview = partial; }, function (message, ok, fail) {
     if (message.Kind === 2) fail(); else ok();
@@ -262,7 +262,7 @@ test('reversing a route during a refresh saves and plans the reversal', function
   h.transport.refresh(false);
   h.transport.refresh(true);
   requests[0].done(null, { updated: 123, journeys: [] });
-  assert.deepEqual(requests[1].route, { from: 'Luik-Guillemins', to: 'Gent-Sint-Pieters', language: 'nl' });
+  assert.deepEqual(requests[1].route, { from: 'Luik-Guillemins', to: 'Gent-Sint-Pieters', language: 'nl', network: 'be-sncb' });
   requests[1].done(null, { updated: 124, journeys: [] });
 });
 
@@ -282,9 +282,9 @@ test('watch language defaults and explicit preferences localize labels while rou
   assert.equal(board.ToLabel, 'Bruxelles-Midi');
   assert.equal(board.Language, 'fr');
   assert.equal(transport.preference(), 'auto');
-  transport.configure({ from: 'Gand-Saint-Pierre', to: 'Bruxelles-Midi', language: 'en' });
+  transport.configure({ from: 'Gand-Saint-Pierre', to: 'Bruxelles-Midi', language: 'en', network: 'be-sncb' });
   transport.refresh(true);
-  assert.deepEqual(requests.at(-1), { from: 'Brussel-Zuid', to: 'Gent-Sint-Pieters', language: 'en' });
+  assert.deepEqual(requests.at(-1), { from: 'Brussel-Zuid', to: 'Gent-Sint-Pieters', language: 'en', network: 'be-sncb' });
   transport.select('Leuven', 'Luik-Guillemins');
   assert.equal(requests.at(-1).language, 'en', 'Watch selection must retain the preference');
   assert.equal(transport.preference(), 'en');

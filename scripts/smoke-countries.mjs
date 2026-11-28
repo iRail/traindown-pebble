@@ -83,7 +83,7 @@ async function argsFor(network) {
   assert(response.ok, `${network.id}: manifest returned HTTP ${response.status}`);
   const manifest = await response.json();
   assert(at >= Date.parse(manifest.coverageStart) && at < Date.parse(manifest.coverageEnd), `${network.id}: --at is outside published coverage`);
-  return { dataUrl, route: ROUTES[network.id], at };
+  return { dataUrl, route: { ...ROUTES[network.id], network: network.id }, at };
 }
 
 const args = new Map();

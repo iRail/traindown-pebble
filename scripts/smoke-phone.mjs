@@ -15,7 +15,7 @@ window.Worker = function () { throw new Error('This companion must work without 
 window.Pebble = {
   addEventListener: (name, callback) => (events[name] ||= []).push(callback),
   sendAppMessage: (message, ok) => { messages.push(message); setTimeout(ok, 5); },
-  getActiveWatchInfo: () => ({ platform: 'emery', language: 'fr_FR' }),
+  getActiveWatchInfo: () => ({ platform: 'emery', language: 'fr_BE' }),
   getAccountToken: () => '', getWatchToken: () => '',
   openURL: (url) => { configUrl = url; }
 };
@@ -125,8 +125,13 @@ try {
   const form = await browser.newPage();
   await form.goto(settings.configUrl);
   await form.waitForSelector('select');
-  assert.equal(await form.locator('select').inputValue(), 'en', 'Settings must restore the preference');
-  assert.equal(await form.locator('select option').count(), 5);
+  assert.equal(await form.locator('select').nth(1).inputValue(), 'en', 'Settings must restore the preference');
+  assert.equal(await form.locator('select').nth(1).locator('option').count(), 5);
+  assert.equal(await form.locator('select').first().inputValue(), 'be-sncb');
+  assert.equal(await form.locator('select').first().locator('option').count(), 4);
+  await form.locator('select').first().selectOption('fi-rail');
+  assert.equal(await form.locator('input').nth(0).inputValue(), 'Helsinki');
+  assert.equal(await form.locator('input').nth(1).inputValue(), 'Tampere');
   await form.close();
 
   count = (await completedBoards()).length;
@@ -154,9 +159,20 @@ try {
     m[keys.Kind] === 0 && /Cannot load/.test(m[keys.Status])), {keys, after: messageCount}, {timeout: 60000});
   assert.equal((await completedBoards()).length, count + 1, 'Failed refresh must keep the preview');
   assert.equal(failedPreview[keys.Updated], refreshed[keys.Updated]);
+  // Switch the production companion to another system via settings. Its
+  // manifest must change, and the watch receives the matching offline picker.
+  mode = 'pass';
+  count = (await completedBoards()).length;
+  await page.evaluate(() => fire('webviewclosed', { response: encodeURIComponent(JSON.stringify({
+    network: { value: 'fi-rail' }, from: { value: 'Helsinki' }, to: { value: 'Tampere' }, language: { value: 'auto' }
+  })) }));
+  const finnish = await waitForBoard(count, false);
+  assert.equal(finnish[keys.Network], 'fi-rail');
+  assert.equal(finnish[keys.FromLabel], 'Helsinki');
+  assert(finnish[keys.Count] > 0);
   assert.deepEqual(errors, []);
   const summary = { journeys: rows.length, coldMs, warmMs, previewBeforeRealtime: true,
-    automaticWatchLanguage: true, preferredLanguageSettings: true,
+    automaticWatchLanguage: true, systemPicker: true, switchedToFinnishFeed: true, preferredLanguageSettings: true,
     detailsDuringRefresh: true, explicitRealtimeRefresh: true, failedRefreshRetainsPreview: true,
     downloadedMiB: Number((coldBytes / 1024 / 1024).toFixed(2)), hosts: [...hosts], errors };
   await writeFile('build/browser-smoke.json', JSON.stringify({ ...summary, sampleMessages: first.messages }, null, 2));

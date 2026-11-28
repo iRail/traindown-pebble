@@ -1,8 +1,14 @@
 [
   { "type": "heading", "defaultValue": "Traindown" },
-  { "type": "text", "defaultValue": "Next Belgian trains on your Pebble 2 Duo or Pebble Time 2. Choose your departure and destination stations." },
+  { "type": "text", "defaultValue": "Train countdowns in Belgium, the Netherlands, France and Finland. Choose a railway system and your stations." },
   { "type": "section", "items": [
     { "type": "heading", "defaultValue": "Your route" },
+    { "type": "select", "messageKey": "network", "label": "Country / railway system", "defaultValue": "be-sncb", "options": [
+      { "label": "Belgium · SNCB/NMBS", "value": "be-sncb" },
+      { "label": "Netherlands · NS and regional rail", "value": "nl-rail" },
+      { "label": "France · SNCF TGV, Intercités and TER", "value": "fr-sncf" },
+      { "label": "Finland · Passenger rail", "value": "fi-rail" }
+    ] },
     { "type": "input", "messageKey": "from", "label": "From station", "defaultValue": "Gent-Sint-Pieters" },
     { "type": "input", "messageKey": "to", "label": "To station", "defaultValue": "Brussel-Zuid" },
     { "type": "select", "messageKey": "language", "label": "Preferred station language", "defaultValue": "auto", "options": [
@@ -13,6 +19,7 @@
       { "label": "Deutsch", "value": "de" }
     ] }
   ]},
-  { "type": "text", "defaultValue": "Station names use your preferred language where available, including the offline station picker. Other names keep their default spelling. On the watch: Up/Down browse trains. Hold Select to reverse the route. Times use your watch's timezone." },
+  { "type": "text", "defaultValue": "The initial system is guessed from your phone/watch locale. You can change it here; each system remembers its route. Stations can also be chosen on the watch. Names use your preferred language where available; other names keep their default spelling. Times use your watch's timezone." },
+  { "type": "text", "defaultValue": "Real-time coverage depends on the public feed. French TER coverage varies. Dutch real-time updates may be unavailable on Android; timetable results remain usable." },
   { "type": "submit", "defaultValue": "Save route" }
 ]

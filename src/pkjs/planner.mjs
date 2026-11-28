@@ -1,5 +1,6 @@
 import { createPlanner } from '@irail/planner';
 import { normalizeConnection, parseRoute } from './journeys.mjs';
+import networks from './networks.js';
 
 export const DATA_URL = 'https://irail.github.io/iRail-cdn/manifest.jsonld';
 
@@ -11,9 +12,10 @@ function feedUpdated(statuses) {
     status.timestamp > 0 ? status.timestamp * 1000 : status.publishedAt || 0)) / 1000);
 }
 
-export function createPhonePlanner({ dataUrl = DATA_URL, makePlanner = createPlanner, fetcher = globalThis.fetch,
+export function createPhonePlanner({ dataUrl, makePlanner = createPlanner, fetcher = globalThis.fetch,
                                      now = Date.now, timeoutMs = 45000 } = {}) {
   let planner, initialized = null, refreshed = null, updated = 0, activeController;
+  let currentDataUrl;
   let queue = Promise.resolve();
   function fetchData(url, options = {}) {
     return fetcher(url, { ...options, signal: activeController?.signal });
@@ -43,11 +45,20 @@ export function createPhonePlanner({ dataUrl = DATA_URL, makePlanner = createPla
   }
   async function run(route, preview) {
     const input = parseRoute(route);
+    const network = networks.networkById(route.network || networks.DEFAULT_NETWORK);
+    if (!network) throw Object.assign(new Error('Choose a supported railway system'), { status: 400 });
+    const selectedDataUrl = dataUrl || network.manifest;
+    if (selectedDataUrl !== currentDataUrl) {
+      planner = undefined;
+      initialized = refreshed = null;
+      updated = 0;
+      currentDataUrl = selectedDataUrl;
+    }
     activeController = new AbortController();
     try {
       let needsRefresh;
       const initial = await timed(async () => {
-        if (!planner) planner = makePlanner({ dataUrl, cacheBytes: 16 * 1024 * 1024, fetch: fetchData });
+        if (!planner) planner = makePlanner({ dataUrl: selectedDataUrl, cacheBytes: 16 * 1024 * 1024, fetch: fetchData });
         if (initialized === null || now() - initialized >= 6 * 3600 * 1000) {
           // init() otherwise waits for real-time data too. A new timetable resets its overlay.
           initialized = refreshed = null;
