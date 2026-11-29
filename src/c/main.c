@@ -2,6 +2,7 @@
 #include "detail.h"
 #include "stations.h"
 #include "time-format.h"
+#include "ui-i18n.h"
 
 #define MAX_TRAINS 6
 #define MAX_LAYOVERS 4
@@ -45,7 +46,19 @@ static time_t s_requested;
 static char s_from[STATION_NAME_MAX] = "Gent-Sint-Pieters", s_to[STATION_NAME_MAX] = "Brussel-Zuid";
 static char s_from_label[STATION_NAME_MAX] = "Gent-Sint-Pieters", s_to_label[STATION_NAME_MAX] = "Brussel-Zuid";
 static char s_network[12] = "be-sncb";
-static char s_status[64] = "Waiting for phone app";
+static char s_status[64];
+static UiText s_status_key = UI_WAITING_FOR_PHONE;
+
+static void set_status(UiText key) {
+  s_status_key = key;
+  snprintf(s_status, sizeof(s_status), "%s", ui_text(key));
+}
+
+static void set_language(const char *language) {
+  if (!ui_set_language(language)) return;
+  if (s_status_key < UI_COUNT) set_status(s_status_key);
+  detail_close();
+}
 
 typedef enum { ZoneNone, ZoneFrom, ZoneTo } Zone;
 static Zone s_touch_zone;
@@ -209,11 +222,11 @@ static void draw_feed_symbol(GContext *ctx, GPoint c, Feed state, time_t now) {
 static void feed_word(Feed state, time_t now, char *buffer, size_t size) {
   if (state == FeedCached) {
     const long minutes = s_board.updated && now > (time_t)s_board.updated ? (now - s_board.updated) / 60 : 0;
-    if (minutes >= 60) snprintf(buffer, size, "Cached %ldh", minutes / 60);
-    else if (minutes >= 1) snprintf(buffer, size, "Cached %ldm", minutes);
-    else snprintf(buffer, size, "Cached");
+    if (minutes >= 60) snprintf(buffer, size, ui_text(UI_CACHED_HOURS), minutes / 60);
+    else if (minutes >= 1) snprintf(buffer, size, ui_text(UI_CACHED_MINUTES), minutes);
+    else snprintf(buffer, size, "%s", ui_text(UI_CACHED));
   } else {
-    snprintf(buffer, size, "%s", state == FeedLive ? "Live" : state == FeedUpdating ? "Updating" : "Offline");
+    snprintf(buffer, size, "%s", ui_text(state == FeedLive ? UI_LIVE : state == FeedUpdating ? UI_UPDATING : UI_OFFLINE));
   }
 }
 
@@ -258,7 +271,8 @@ static void render(Layer *layer, GContext *ctx) {
   graphics_context_set_fill_color(ctx, GColorWhite);
   graphics_fill_rect(ctx, bounds, 0, GCornerNone);
   graphics_context_set_text_color(ctx, GColorBlack);
-  char line[100];
+  // Drawing is not reentrant; keep text workspaces off the small watch stack.
+  static char line[100];
 
   draw_fit(ctx, s_from_label, name_big, name_small, row(&L, L.from_y, large ? 28 : 22, false), GTextAlignmentLeft);
   draw_fit(ctx, s_to_label, name_big, name_small, row(&L, L.to_y, large ? 28 : 22, false), GTextAlignmentLeft);
@@ -277,23 +291,25 @@ static void render(Layer *layer, GContext *ctx) {
   if (!has_board) {
     draw_text(ctx, s_status, large ? FONT_KEY_GOTHIC_24_BOLD : FONT_KEY_GOTHIC_18_BOLD,
               row(&L, L.round ? L.from_detail_y : L.label_y + (large ? 10 : 4), large ? 64 : 50, false), GTextAlignmentLeft);
-    draw_text(ctx, large ? "Tap top/bottom or hold\nUP/DOWN to change stations" : "Hold UP/DOWN to\nchange stations",
+    draw_text(ctx, ui_text(large ? UI_STATION_HINT_TOUCH : UI_STATION_HINT_BUTTONS),
               FONT_KEY_GOTHIC_14, row(&L, L.round ? L.from_detail_y + (large ? 66 : 46) : large ? L.via_y - 20 : L.via_y - 6, 34, false), GTextAlignmentLeft);
     return;
   }
 
   int32_t remaining = (int32_t)train->departure - (int32_t)time(NULL);
-  char departure[8], arrival[8];
+  static char departure[8], arrival[8];
   // The top shows the planned time (the train you are taking); the delay is shown below.
   clock_text(train->departure - train->delay, departure, sizeof(departure));
   clock_text(train->arrival, arrival, sizeof(arrival));
-  snprintf(line, sizeof(line), large ? "%s  Platform %s" : "%s  Pl. %s", departure, train->platform);
+  static char platform_label[28];
+  snprintf(platform_label, sizeof(platform_label), ui_text(large ? UI_PLATFORM : UI_PLATFORM_SHORT), train->platform);
+  snprintf(line, sizeof(line), "%s  %s", departure, platform_label);
   const GRect departure_area = row(&L, L.from_detail_y, large ? 22 : 18, false);
   if (s_platform_changed[s_selected]) {
     // The platform changed: it is drawn bold on an accent colored box (black on a black and white watch).
     const char *bold_font = large ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_14_BOLD;
-    char platform[24];
-    snprintf(platform, sizeof(platform), large ? "Platform %s" : "Pl. %s", train->platform);
+    static char platform[24];
+    snprintf(platform, sizeof(platform), ui_text(large ? UI_PLATFORM : UI_PLATFORM_SHORT), train->platform);
     snprintf(line, sizeof(line), "%s  x", departure);
     const int offset = text_width(line, detail_font) - text_width("x", detail_font);
     const GRect platform_area = GRect(departure_area.origin.x + offset, departure_area.origin.y,
@@ -308,10 +324,10 @@ static void render(Layer *layer, GContext *ctx) {
   } else {
     draw_text(ctx, line, detail_font, departure_area, GTextAlignmentLeft);
   }
-  char via_line[64];
-  if (train->transfers && train->via[0]) snprintf(via_line, sizeof(via_line), "via %s", train->via);
-  else if (train->transfers) snprintf(via_line, sizeof(via_line), "%u change%s", train->transfers, train->transfers == 1 ? "" : "s");
-  else snprintf(via_line, sizeof(via_line), "%s / direct", train->train);
+  static char via_line[64];
+  if (train->transfers && train->via[0]) snprintf(via_line, sizeof(via_line), ui_text(UI_VIA), train->via);
+  else if (train->transfers) snprintf(via_line, sizeof(via_line), ui_text(train->transfers == 1 ? UI_CHANGE_ONE : UI_CHANGE_MANY), (unsigned)train->transfers);
+  else snprintf(via_line, sizeof(via_line), ui_text(UI_DIRECT), train->train);
   // The round screen has no room for a line of its own, so the route shares the arrival line.
   if (L.round) snprintf(line, sizeof(line), "%s  %s", arrival, via_line);
   else snprintf(line, sizeof(line), "%s", arrival);
@@ -319,29 +335,30 @@ static void render(Layer *layer, GContext *ctx) {
 
   graphics_context_set_text_color(ctx, state_color);
   // The countdown runs to the expected departure, so a delayed train says by how much it is late.
-  char label[32] = "DEPARTS IN";
-  if (train->canceled) snprintf(label, sizeof(label), "JOURNEY");
+  static char label[48];
+  snprintf(label, sizeof(label), "%s", ui_text(UI_DEPARTS_IN));
+  if (train->canceled) snprintf(label, sizeof(label), "%s", ui_text(UI_JOURNEY));
   else if (train->delay > 0) {
-    char amount[16];
+    static char amount[16];
     delay_text(train->delay, amount, sizeof(amount));
-    snprintf(label, sizeof(label), "DELAYED %s", amount);
+    snprintf(label, sizeof(label), ui_text(UI_DELAYED), amount);
     for (char *c = label; *c; c++) if (*c >= 'a' && *c <= 'z') *c -= 'a' - 'A';
   }
   draw_text(ctx, label, FONT_KEY_GOTHIC_14_BOLD, row(&L, L.label_y, 18, false), GTextAlignmentLeft);
-  if (train->canceled) snprintf(line, sizeof(line), "CANCELED");
-  else if (remaining < 0) snprintf(line, sizeof(line), "Departed");
+  if (train->canceled) snprintf(line, sizeof(line), "%s", ui_text(UI_CANCELED));
+  else if (remaining < 0) snprintf(line, sizeof(line), "%s", ui_text(UI_DEPARTED));
   else countdown_text(remaining, line, sizeof(line));
   draw_fit(ctx, line, large ? FONT_KEY_GOTHIC_28_BOLD : FONT_KEY_GOTHIC_24_BOLD,
            large ? FONT_KEY_GOTHIC_24_BOLD : FONT_KEY_GOTHIC_18_BOLD,
            row(&L, L.count_y, L.count_h, false), GTextAlignmentLeft);
   // The small screen has room for fewer characters.
-  if (train->canceled) snprintf(line, sizeof(line), large ? "Choose another journey" : "Pick another");
+  if (train->canceled) snprintf(line, sizeof(line), "%s", ui_text(large ? UI_PICK_ANOTHER : UI_PICK_ANOTHER_SHORT));
   else if (train->delay > 0) {
-    char expected[8];
+    static char expected[8];
     clock_text(train->departure, expected, sizeof(expected));
-    snprintf(line, sizeof(line), "Leaves at %s", expected);
+    snprintf(line, sizeof(line), ui_text(UI_LEAVES_AT), expected);
   }
-  else snprintf(line, sizeof(line), "On time");
+  else snprintf(line, sizeof(line), "%s", ui_text(UI_ON_TIME));
   draw_text(ctx, line, large ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_14_BOLD,
             row(&L, L.status_y, large ? 22 : 16, false), GTextAlignmentLeft);
 
@@ -359,10 +376,10 @@ static void redraw(void) { if (s_layer) layer_mark_dirty(s_layer); }
 static void request(int command) {
   if (s_loading) return;
   if (!connection_service_peek_pebble_app_connection()) {
-    snprintf(s_status, sizeof(s_status), "Phone disconnected");
+    set_status(UI_PHONE_DISCONNECTED);
     s_stale = true;
   } else if (!s_ready) {
-    snprintf(s_status, sizeof(s_status), "Waiting for phone app");
+    set_status(UI_WAITING_FOR_PHONE);
   } else {
     DictionaryIterator *iter;
     if (app_message_outbox_begin(&iter) == APP_MSG_OK && iter) {
@@ -370,7 +387,7 @@ static void request(int command) {
       if (app_message_outbox_send() == APP_MSG_OK) {
         s_loading = true;
         s_requested = time(NULL);
-        snprintf(s_status, sizeof(s_status), "Updating...");
+        set_status(UI_UPDATING_STATUS);
       }
     }
   }
@@ -383,7 +400,7 @@ static void set_route(const char *from, const char *to, const char *from_label, 
   snprintf(labels[0], sizeof(labels[0]), "%s", from_label);
   snprintf(labels[1], sizeof(labels[1]), "%s", to_label);
   if (!connection_service_peek_pebble_app_connection()) {
-    snprintf(s_status, sizeof(s_status), "Phone disconnected");
+    set_status(UI_PHONE_DISCONNECTED);
     s_stale = true;
     redraw();
     return;
@@ -409,7 +426,7 @@ static void set_route(const char *from, const char *to, const char *from_label, 
   s_loading = true;
   s_route_pending = true;
   s_requested = time(NULL);
-  snprintf(s_status, sizeof(s_status), "Updating...");
+  set_status(UI_UPDATING_STATUS);
   redraw();
 }
 
@@ -429,8 +446,8 @@ static void station_picked(const char *name, const char *label, void *context) {
 }
 
 static void open_picker(Zone zone) {
-  if (zone == ZoneFrom) station_picker_push("From", s_from, station_picked, (void *)1);
-  else if (zone == ZoneTo) station_picker_push("To", s_to, station_picked, NULL);
+  if (zone == ZoneFrom) station_picker_push(ui_text(UI_FROM), s_from, station_picked, (void *)1);
+  else if (zone == ZoneTo) station_picker_push(ui_text(UI_TO), s_to, station_picked, NULL);
 }
 
 static void copy_text(DictionaryIterator *iter, uint32_t key, char *buffer, size_t size) {
@@ -476,6 +493,7 @@ static void read_route(DictionaryIterator *iter, Board *board) {
 }
 
 static void show_route(const Board *board) {
+  set_language(board->language);
   snprintf(s_from, sizeof(s_from), "%s", board->from);
   snprintf(s_to, sizeof(s_to), "%s", board->to);
   snprintf(s_from_label, sizeof(s_from_label), "%s", board->from_label);
@@ -506,7 +524,7 @@ static void inbox(DictionaryIterator *iter, void *context) {
     s_route_pending = false;
     s_stale = s_loading = true;
     s_requested = time(NULL);
-    snprintf(s_status, sizeof(s_status), "Updating...");
+    set_status(UI_UPDATING_STATUS);
     redraw();
     return;
   }
@@ -515,8 +533,12 @@ static void inbox(DictionaryIterator *iter, void *context) {
     return;
   }
   if (kind == 0) {
+    char language[3] = "";
+    copy_text(iter, MESSAGE_KEY_Language, language, sizeof(language));
+    if (language[0]) set_language(language);
     copy_text(iter, MESSAGE_KEY_Status, s_status, sizeof(s_status));
-    s_loading = strcmp(s_status, "Updating...") == 0 || strcmp(s_status, "Already updating") == 0;
+    s_status_key = UI_COUNT;
+    s_loading = number(iter, MESSAGE_KEY_Loading) != 0;
     if (s_loading) s_requested = time(NULL);
     else { s_stale = true; s_route_pending = false; }
   } else if (kind == 1) {
@@ -563,8 +585,10 @@ static void inbox(DictionaryIterator *iter, void *context) {
     const bool same_route = s_board.count > 0 && strcmp(s_board.network, s_pending.network) == 0 && strcmp(s_board.from, s_pending.from) == 0 &&
                             strcmp(s_board.to, s_pending.to) == 0;
     const int previous_count = same_route ? s_board.count : 0;
-    Train previous[MAX_TRAINS];
-    bool previous_changed[MAX_TRAINS];
+    // Keep refresh snapshots off the watch's small callback stack. Language
+    // changes can load a resource while processing this same inbox callback.
+    static Train previous[MAX_TRAINS];
+    static bool previous_changed[MAX_TRAINS];
     memcpy(previous, s_trains, sizeof(previous));
     memcpy(previous_changed, s_platform_changed, sizeof(previous_changed));
     s_board = s_pending;
@@ -594,7 +618,7 @@ static void inbox(DictionaryIterator *iter, void *context) {
     // The preview is usable, including its trip details, while the footer keeps
     // showing Updating until the refreshed board or a failure arrives.
     if (s_loading) s_requested = time(NULL);
-    snprintf(s_status, sizeof(s_status), "%s", s_loading ? "Updating real-time..." : "No upcoming trains\nSELECT to try again");
+    set_status(s_loading ? UI_REALTIME_UPDATING : UI_NO_TRAINS);
     for (int i = 0; i < s_board.count; i++) persist_write_data(CACHE_ROW + i, &s_trains[i], sizeof(Train));
     persist_write_data(CACHE_META, &s_board, sizeof(s_board));
   }
@@ -605,7 +629,7 @@ static void failed(AppMessageResult reason, void *context) {
   s_loading = false;
   s_stale = true;
   s_route_pending = false;
-  snprintf(s_status, sizeof(s_status), "Transfer failed\nSELECT to retry");
+  set_status(UI_TRANSFER_FAILED);
   redraw();
 }
 
@@ -681,7 +705,7 @@ static void connection_changed(bool connected) {
   if (!connected) {
     s_stale = true;
     s_loading = false;
-    snprintf(s_status, sizeof(s_status), "Phone disconnected");
+    set_status(UI_PHONE_DISCONNECTED);
   } else if (s_ready) request(COMMAND_REFRESH);
   redraw();
 }
@@ -704,6 +728,8 @@ static void load_cache(void) {
 }
 
 int main(void) {
+  ui_set_language(i18n_get_system_locale());
+  set_status(UI_WAITING_FOR_PHONE);
   load_cache();
   s_window = window_create();
   window_set_click_config_provider(s_window, clicks);
@@ -727,4 +753,5 @@ int main(void) {
   connection_service_unsubscribe();
   layer_destroy(s_layer);
   window_destroy(s_window);
+  ui_deinit();
 }

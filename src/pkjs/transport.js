@@ -2,6 +2,7 @@
 var language = require('./language');
 var stations = require('./station-names');
 var networks = require('./networks');
+var i18n = require('./i18n');
 function shortText(value, max) {
   // Limit by UTF-8 bytes without splitting a code point (AppMessage C buffers).
   var chars = unescape(encodeURIComponent(String(value || '')));
@@ -45,7 +46,7 @@ function detailMessages(token, index, legs) {
 
 function createTransport(options) {
   var busy = false, token = 0, pendingRefresh = false, activeRoute;
-  var announcedNetwork = null;
+  var announcedNetwork = null, announcedLanguage = null;
   // The last few boards with their trains, so the watch can ask for a journey's details.
   var boards = {}, boardTokens = [];
   var outgoing = [], sending = false;
@@ -101,7 +102,11 @@ function createTransport(options) {
   }
   function preference() { return language.languagePreference(options.storage.getItem('language')) || 'auto'; }
   function sameRoute(a, b) { return a.network === b.network && a.from === b.from && a.to === b.to && a.language === b.language; }
-  function status(message) { send({ Kind: 0, Status: shortText(message, 63) }, function () {}, function () {}); }
+  function status(message, loading) {
+    var selected = settings().language;
+    send({ Kind: 0, Language: selected, Loading: loading ? 1 : 0,
+      Status: shortText(i18n.translate(message, selected), 63) }, function () {}, function () {});
+  }
   function configure(route) {
     var current = settings(), network = networks.networkById(route.network || current.network);
     if (!network) throw new Error('Choose a supported railway system');
@@ -142,16 +147,17 @@ function createTransport(options) {
     }
     busy = true;
     activeRoute = route;
-    status('Updating...');
+    status('Updating...', true);
     function routeMessage() {
       return { Network: route.network, From: shortText(route.from, 43), To: shortText(route.to, 43),
         Language: route.language,
         FromLabel: shortText(stations.stationLabel(route.from, route.language, route.network), 43),
         ToLabel: shortText(stations.stationLabel(route.to, route.language, route.network), 43) };
     }
-    if (announcedNetwork !== route.network) {
+    if (announcedNetwork !== route.network || announcedLanguage !== route.language) {
       announcedNetwork = route.network;
-      send(Object.assign({ Kind: 9 }, routeMessage()), function () {}, function () { announcedNetwork = null; });
+      announcedLanguage = route.language;
+      send(Object.assign({ Kind: 9 }, routeMessage()), function () {}, function () { announcedNetwork = announcedLanguage = null; });
     }
     function superseded() {
       var current = settings();
@@ -202,7 +208,7 @@ function createTransport(options) {
     var journey = boards[boardToken] && boards[boardToken][index];
     var messages = journey && journey.legs && journey.legs.length ?
       detailMessages(boardToken, index, journey.legs) :
-      [{ Kind: 8, Token: boardToken, Index: index, Status: 'Trip details unavailable\nPress Back and refresh' }];
+      [{ Kind: 8, Token: boardToken, Index: index, Status: i18n.text('tripUnavailableRefresh', settings().language) }];
     (function next(position) {
       if (position === messages.length) return;
       send(messages[position], function () { next(position + 1); }, function () {});

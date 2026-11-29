@@ -50,7 +50,8 @@
             "Language",
             "FromLabel",
             "ToLabel",
-            "Network"
+            "Network",
+            "Loading"
         ],
         "projectType": "native",
         "resources": {
@@ -80,6 +81,26 @@
                     "type": "raw",
                     "name": "STATIONS_FI",
                     "file": "stations-fi-rail.bin"
+                },
+                {
+                    "type": "raw",
+                    "name": "UI_EN",
+                    "file": "ui-en.bin"
+                },
+                {
+                    "type": "raw",
+                    "name": "UI_NL",
+                    "file": "ui-nl.bin"
+                },
+                {
+                    "type": "raw",
+                    "name": "UI_FR",
+                    "file": "ui-fr.bin"
+                },
+                {
+                    "type": "raw",
+                    "name": "UI_DE",
+                    "file": "ui-de.bin"
                 }
             ]
         },

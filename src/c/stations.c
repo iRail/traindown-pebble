@@ -1,5 +1,6 @@
 #include "stations.h"
 #include "station-data.h"
+#include "ui-i18n.h"
 
 // Drill-down station picker.
 //
@@ -233,8 +234,8 @@ static void draw_header(GContext *ctx, const Layer *cell, uint16_t section, void
   Picker *picker = s_picker;
   GRect bounds = layer_get_bounds(cell);
   char text[56];
-  if (picker->recent_rows && section == 0) snprintf(text, sizeof(text), "%s: recent", picker->title);
-  else if (picker->depth == 0) snprintf(text, sizeof(text), "%s: stations A-Z", picker->title);
+  if (picker->recent_rows && section == 0) snprintf(text, sizeof(text), "%s: %s", picker->title, ui_text(UI_RECENT));
+  else if (picker->depth == 0) snprintf(text, sizeof(text), "%s: %s", picker->title, ui_text(UI_STATIONS_ATO_Z));
   else {
     char prefix[24];
     Level *level = &picker->levels[picker->depth];

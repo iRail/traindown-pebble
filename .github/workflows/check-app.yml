@@ -7,8 +7,10 @@ on:
       - src/**
       - test/**
       - resources/stations*
+      - resources/ui-*
       - datasets/networks.json
       - scripts/build-stations.mjs
+      - scripts/build-translations.mjs
       - package.json
       - package-lock.json
       - .github/workflows/check-app.yml
@@ -17,8 +19,10 @@ on:
       - src/**
       - test/**
       - resources/stations*
+      - resources/ui-*
       - datasets/networks.json
       - scripts/build-stations.mjs
+      - scripts/build-translations.mjs
       - package.json
       - package-lock.json
       - .github/workflows/check-app.yml

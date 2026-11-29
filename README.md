@@ -96,7 +96,13 @@ The `wscript` bundles the phone code with esbuild, including the compiled Clay s
 
 Stations can be changed on the watch itself. The settings page in the mobile app (bundled using `@rebble/clay`) still works too; saved routes continue working and any old service URL is ignored.
 
-The settings page also offers a preferred station language: Dutch, French, English or German. By default it follows the **watch's language**, with Dutch station names as the fallback for other watch locales. Station names on the board, in trip details and in the offline picker use the preference wherever translations are available. The app's controls remain in English. Language changes keep the same saved stations, and times continue to use the watch's timezone.
+The settings page offers a preferred language: Dutch, French, English or German. By default it follows the **watch's language**, with Dutch as the fallback for other watch locales. The settings page translates immediately when you choose a language. **Save configuration** applies it to the watch interface, station picker, trip details, status messages and station names wherever translations are available. Language changes keep the same saved stations, and times continue to use the watch's timezone.
+
+Interface translations live in `src/pkjs/translations.json`. `node scripts/build-translations.mjs` generates the watch's text-key header and four `resources/ui-*.bin` catalogs; `pebble build` runs this step automatically. The watch loads only the selected catalog (about 2 KiB) and restores its language from the cached board. The phone sends an explicit loading flag with translated status messages, so watch behavior does not depend on English text. Tests check completeness, formatting placeholders, generated resources and native catalog loading.
+
+After building, `node scripts/smoke-watch-ui.mjs flint` runs an opt-in emulator check through all four languages, repeated board redraws, status updates and trip details. It fails if the watch stops acknowledging messages and saves screenshots under `build/ui-*`. Replace `flint` with another supported platform to inspect its layout.
+
+Dutch platform codes are present in the original GTFS but are currently omitted from the converter's published stop table; planner 0.3.0 also lacks a generic platform-code lookup. This affects scheduled platforms and platform assignments from numeric Dutch real-time stop IDs. See the [investigation and required upstream changes](docs/dutch-platforms.md). The watch displays the platform strings supplied by the planner without deriving numbers from opaque stop IDs.
 
 ## Watch controls
 
@@ -126,7 +132,7 @@ Traindown refreshes only while the watch app is open. This version does not incl
 
 ## Railway datasets
 
-A [daily GitHub Action](.github/workflows/publish-datasets.yml) converts public Dutch, French and Finnish railway GTFS feeds to LC2 using `gtfs2lc` 2.5.0 and publishes the next 48 hours of departures through GitHub Pages. Belgium continues to use the existing iRail-cdn manifest. See [dataset setup, feed sources and local build instructions](datasets/README.md). Selecting a system in settings switches the phone's manifest and the watch's offline station list. French TER real-time coverage varies; Dutch real-time updates may be unavailable on Android because of the provider's CORS policy. Timetable previews remain usable when a live refresh fails.
+A [daily GitHub Action](.github/workflows/publish-datasets.yml) converts public Dutch, French and Finnish railway GTFS feeds to LC2 using `gtfs2lc` 2.5.0 and publishes the next 48 hours of departures through GitHub Pages. Belgium continues to use the existing iRail-cdn manifest. See [dataset setup, feed sources and local build instructions](datasets/README.md). Selecting a system in settings switches the phone's manifest and the watch's offline station list. French TER real-time coverage varies. Timetable previews remain usable when a live refresh fails.
 
 ## Validate
 
@@ -157,7 +163,7 @@ npm run test:countries
 
 This opt-in live check bundles the production phone runtime, planner adapter and transport, loads the published manifests, and verifies timetable previews, realtime matches, journeys, trip details and unchanged UTC timestamps in Chromium and the simulated iOS XHR bridge. It repeats Finland with the browser in New York's timezone. Results and failures are written to `build/country-smoke.json`. A feed outage or rate limit fails the check. Use `-- --network fi-rail`, `-- --browser-only` or `-- --ios-only` to narrow a run. The browser smoke test also exercises the settings system picker and switches the production companion from Belgium to Finland.
 
-Known provider constraint: OVapi's Dutch realtime endpoint does not send CORS headers, so its live refresh fails in a standard browser even though the timetable preview works. The native XHR bridge can read it; the companion identifies itself with a User-Agent as requested by OVapi. `npm run test:countries -- --ios-only` checks all four countries through that bridge. A CORS-enabled relay or physical Android verification is needed before claiming Dutch realtime works in Android's WebView. The strict browser check deliberately reports this failure.
+OVapi's Dutch realtime endpoint does not send CORS headers, so its live refresh fails in a standalone desktop browser even though the timetable preview works. The user has confirmed that Dutch realtime works on the actual Android Pebble app with the existing networking code. The strict desktop-browser check is not a complete simulation of Android's WebView permissions; do not infer a device failure or add a relay from that result alone. The iPhone native XHR bridge can also read the feed; `npm run test:countries -- --ios-only` checks all four countries through that bridge.
 
 To check bundle startup and settings generation without browser globals, run the simulated iOS bridge after building:
 

@@ -18,3 +18,6 @@ bool detail_is_open(void);
 
 // Reports a failed outgoing message to the overview. Returns true if it was the overview's.
 bool detail_outbox_failed(void);
+
+// Close an open overview when its language changes; reopen for fresh labels.
+void detail_close(void);

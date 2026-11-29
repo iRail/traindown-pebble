@@ -1,4 +1,5 @@
 import languages from './language.js';
+import i18n from './i18n.js';
 
 const epoch = (value) => {
   const milliseconds = value instanceof Date ? value.getTime() : Date.parse(value);
@@ -11,11 +12,11 @@ const expected = (time, delay) => epoch(time) + (Number(delay) || 0);
 
 // One train of a journey, for the trip overview: where and when it is boarded and
 // left (expected times, delays included) and the stops it makes in between.
-function normalizeLeg(ride) {
-  try { return buildLeg(ride); } catch (error) { return null; }
+function normalizeLeg(ride, language) {
+  try { return buildLeg(ride, language); } catch (error) { return null; }
 }
 
-function buildLeg(ride) {
+function buildLeg(ride, language) {
   const stops = [];
   for (const stop of ride.stops ?? []) {
     try {
@@ -23,7 +24,7 @@ function buildLeg(ride) {
     } catch (error) { /* a stop without a usable time is left out of the overview */ }
   }
   return {
-    train: String(ride.vehicle?.name ?? 'Train'),
+    train: String(ride.vehicle?.name ?? i18n.text('train', language)),
     from: stationName(ride.from.station),
     to: stationName(ride.to.station),
     departure: expected(ride.from.time, ride.from.delay),
@@ -37,14 +38,14 @@ function buildLeg(ride) {
 
 // connections() returns scheduled Date values plus delays in seconds. The watch
 // receives expected epoch seconds; it must not add the delay a second time.
-export function normalizeConnection(connection) {
+export function normalizeConnection(connection, language = 'en') {
   const rides = connection.legs.filter((leg) => leg.type === 'ride');
   if (!rides.length) throw new Error('Planner returned a journey without a train');
   const first = rides[0];
   const delay = Number(connection.departureDelay ?? first.from.delay ?? 0);
   const arrivalDelay = Number(connection.arrivalDelay ?? rides.at(-1).to.delay ?? 0);
   if (!Number.isFinite(delay) || !Number.isFinite(arrivalDelay)) throw new Error('Planner returned an invalid delay');
-  const legs = rides.map(normalizeLeg);
+  const legs = rides.map(ride => normalizeLeg(ride, language));
   // Layovers: where each train but the last ends, i.e. the stations you change at.
   const via = rides.slice(0, -1).map((ride) => {
     const station = ride.to.station;
@@ -58,7 +59,7 @@ export function normalizeConnection(connection) {
     arrival: epoch(connection.arrival) + arrivalDelay,
     delay,
     platform: String(first.from.platform ?? '?'),
-    train: String(first.vehicle?.name ?? 'Train'),
+    train: String(first.vehicle?.name ?? i18n.text('train', language)),
     transfers: Math.max(0, Number(connection.transfers ?? rides.length - 1)),
     canceled: Boolean(connection.canceled || rides.some((ride) => ride.canceled || ride.from.canceled || ride.to.canceled))
   };

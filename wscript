@@ -24,6 +24,9 @@ def configure(ctx):
     ctx.load('pebble_sdk')
 
 def build(ctx):
+    # Generate the selected-language watch resources from the shared catalog.
+    if ctx.exec_command(['node', 'scripts/build-translations.mjs'], cwd=ctx.path.abspath()) != 0:
+        ctx.fatal('Could not generate translations')
     ctx.load('pebble_sdk')
     binaries = []
     cached_env = ctx.env

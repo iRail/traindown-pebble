@@ -3,6 +3,8 @@ var Clay = require('@rebble/clay');
 var clay = new Clay(require('./config.json'), require('./custom-settings'), { autoHandleEvents: false });
 var core = require('./transport');
 var networks = require('./networks');
+var i18n = require('./i18n');
+var languages = require('./language');
 var keys = require('message_keys');
 var query = require('./planner.mjs').createPhonePlanner();
 var transport = core.createTransport({
@@ -47,7 +49,10 @@ Pebble.addEventListener('showConfiguration', function () {
   // Route reversal also updates the form the next time it is opened.
   try {
     clay.setSettings(transport.configuration());
-    clay.meta.userData = { routes: transport.routes() };
+    var watch = Pebble.getActiveWatchInfo && Pebble.getActiveWatchInfo();
+    var locale = watch && watch.language || (typeof navigator !== 'undefined' && navigator.language);
+    clay.meta.userData = { routes: transport.routes(), translations: i18n.catalogs,
+      watchLanguage: languages.resolveLanguage('auto', locale) };
   } catch (error) {}
   Pebble.openURL(clay.generateUrl());
 });

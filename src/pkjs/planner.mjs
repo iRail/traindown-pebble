@@ -40,7 +40,7 @@ export function createPhonePlanner({ dataUrl, makePlanner = createPlanner, fetch
     return {
       from: input.from, to: input.to, updated, updating,
       cached: !updated || now() / 1000 - updated > 120,
-      journeys: connections.slice(0, 6).map(normalizeConnection)
+      journeys: connections.slice(0, 6).map(connection => normalizeConnection(connection, input.language))
     };
   }
   async function run(route, preview) {

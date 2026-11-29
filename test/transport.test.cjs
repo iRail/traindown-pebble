@@ -48,7 +48,7 @@ test('network errors and malformed data retain the previous watch board', functi
   assert.equal(h.messages.some(function (m) { return m.Kind === 1; }), false);
   h = harness(function (url, done) { done(null, { updated: 123, journeys: [{}] }); });
   h.transport.refresh(false);
-  assert.equal(h.messages.at(-1).Status, 'Invalid journey response');
+  assert.equal(h.messages.at(-1).Status, 'Ongeldig reisantwoord');
 });
 
 test('station labels fit C buffers without splitting UTF-8 characters', function () {
@@ -110,7 +110,7 @@ test('a route picked on the watch is saved, planned and sends layovers with each
 test('an invalid pick from the watch is reported and keeps the saved route', function () {
   var h = harness(function () { assert.fail('must not plan'); });
   h.transport.select('Leuven', 'leuven');
-  assert.equal(h.messages.at(-1).Status, 'Choose two different stations');
+  assert.equal(h.messages.at(-1).Status, 'Kies twee verschillende stations');
   assert.equal(JSON.parse(h.values.route).from, 'Gent-Sint-Pieters');
 });
 
@@ -156,7 +156,7 @@ test('details of an unknown or expired board are refused instead of guessed', fu
   h.messages.length = 0;
   h.transport.details(999, 0);
   assert.deepEqual(h.messages.map(function (m) { return m.Kind; }), [8]);
-  assert.match(h.messages[0].Status, /unavailable/);
+  assert.match(h.messages[0].Status, /niet beschikbaar/);
   h.messages.length = 0;
   h.transport.details(h.values.token || 1, 5);
   assert.equal(h.messages[0].Kind, 8);

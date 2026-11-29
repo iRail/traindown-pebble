@@ -123,6 +123,7 @@ try {
   assert.equal(settings.route.to, 'Brussel-Centraal');
   assert(!('backend' in settings.route));
   const form = await browser.newPage();
+  form.on('pageerror', error => errors.push(error.message));
   await form.goto(settings.configUrl);
   await form.waitForSelector('select');
   assert.equal(await form.locator('select').nth(1).inputValue(), 'en', 'Settings must restore the preference');
@@ -132,6 +133,13 @@ try {
   await form.locator('select').first().selectOption('fi-rail');
   assert.equal(await form.locator('input').nth(0).inputValue(), 'Helsinki');
   assert.equal(await form.locator('input').nth(1).inputValue(), 'Tampere');
+  for (const [code, label] of [['nl', 'Configuratie opslaan'], ['de', 'Konfiguration speichern'],
+    ['fr', 'Enregistrer la configuration'], ['en', 'Save configuration'], ['auto', 'Enregistrer la configuration']]) {
+    await form.locator('select').nth(1).selectOption(code);
+    assert.equal(await form.locator('button[type=submit]').textContent(), label, 'Translate settings immediately');
+    assert.equal(await form.locator('input').nth(0).inputValue(), 'Helsinki', 'Keep the edited route');
+  }
+  assert.equal(await form.locator('html').getAttribute('lang'), 'fr');
   await form.close();
 
   count = (await completedBoards()).length;
@@ -172,7 +180,7 @@ try {
   assert(finnish[keys.Count] > 0);
   assert.deepEqual(errors, []);
   const summary = { journeys: rows.length, coldMs, warmMs, previewBeforeRealtime: true,
-    automaticWatchLanguage: true, systemPicker: true, switchedToFinnishFeed: true, preferredLanguageSettings: true,
+    automaticWatchLanguage: true, translatedInterface: true, systemPicker: true, switchedToFinnishFeed: true, preferredLanguageSettings: true,
     detailsDuringRefresh: true, explicitRealtimeRefresh: true, failedRefreshRetainsPreview: true,
     downloadedMiB: Number((coldBytes / 1024 / 1024).toFixed(2)), hosts: [...hosts], errors };
   await writeFile('build/browser-smoke.json', JSON.stringify({ ...summary, sampleMessages: first.messages }, null, 2));

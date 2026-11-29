@@ -1,6 +1,7 @@
 #include "detail.h"
 #include "stations.h"
 #include "time-format.h"
+#include "ui-i18n.h"
 
 #define COMMAND_DETAILS 4
 #define MAX_LEGS 6    // keep in sync with src/pkjs/transport.js
@@ -130,26 +131,26 @@ static int item(const Detail *d, const Metrics *m, GContext *ctx, ItemKind kind,
   if (kind == ItemBoard) {
     // Planned time first (the train you are taking), then how late it is.
     clock_text(leg->departure - leg->delay, clock, sizeof(clock));
-    if (leg->delay > 0) snprintf(line, sizeof(line), "%s (+%ld min)  Pl %s", clock, (long)((leg->delay + 59) / 60), leg->platform);
-    else snprintf(line, sizeof(line), "%s  Pl %s", clock, leg->platform);
+    if (leg->delay > 0) snprintf(line, sizeof(line), ui_text(UI_DELAYED_PLATFORM), clock, (long)((leg->delay + 59) / 60), leg->platform);
+    else snprintf(line, sizeof(line), ui_text(UI_BOARD_PLATFORM), clock, leg->platform);
     text(ctx, line, m->font, m->text_x, line_y, m->text_w, m->line + 4, leg->delay > 0 ? late : GColorBlack);
     text(ctx, leg->train, m->font, m->text_x, line_y + m->line, m->text_w, m->line + 4, muted);
   } else if (kind == ItemTransfer) {
     const int32_t wait = ((int32_t)leg->departure - (int32_t)previous->arrival) / 60;
     clock_text(previous->arrival, clock, sizeof(clock));
-    snprintf(line, sizeof(line), "Arrive %s  Pl %s", clock, previous->to_platform);
+    snprintf(line, sizeof(line), ui_text(UI_ARRIVE_PLATFORM), clock, previous->to_platform);
     text(ctx, line, m->font, m->text_x, line_y, m->text_w, m->line + 4, GColorBlack);
-    if (wait < 0) snprintf(line, sizeof(line), "Missed connection");
-    else snprintf(line, sizeof(line), "Change in %ld min", (long)wait);
+    if (wait < 0) snprintf(line, sizeof(line), "%s", ui_text(UI_MISSED_CONNECTION));
+    else snprintf(line, sizeof(line), ui_text(UI_CHANGE_IN), (long)wait);
     // A short change is the thing to watch out for.
     text(ctx, line, d->large ? FONT_KEY_GOTHIC_18_BOLD : FONT_KEY_GOTHIC_14_BOLD, m->text_x, line_y + m->line,
          m->text_w, m->line + 4, wait < 5 ? late : GColorBlack);
     clock_text(leg->departure, other, sizeof(other));
-    snprintf(line, sizeof(line), "%s  %s  Pl %s", leg->train, other, leg->platform);
+    snprintf(line, sizeof(line), ui_text(UI_TRAIN_PLATFORM), leg->train, other, leg->platform);
     text(ctx, line, m->font, m->text_x, line_y + 2 * m->line, m->text_w, m->line + 4, muted);
   } else {
     clock_text(leg->arrival, clock, sizeof(clock));
-    snprintf(line, sizeof(line), "Arrive %s  Pl %s", clock, leg->to_platform);
+    snprintf(line, sizeof(line), ui_text(UI_ARRIVE_PLATFORM), clock, leg->to_platform);
     text(ctx, line, m->font, m->text_x, line_y, m->text_w, m->line + 4, GColorBlack);
   }
   return height;
@@ -201,7 +202,7 @@ static void show_trip(void) {
 static void timed_out(void *context) {
   if (!s_detail) return;
   s_detail->timer = NULL;
-  if (!s_detail->loaded) show_message("Could not load the trip\nPress Back and retry");
+  if (!s_detail->loaded) show_message(ui_text(UI_TRIP_LOAD_FAILED));
 }
 
 static void copy_text(DictionaryIterator *iter, uint32_t key, char *buffer, size_t size) {
@@ -261,9 +262,10 @@ void detail_handle_message(DictionaryIterator *iter, int kind) {
     if (d->leg_count) {
       if (d->timer) { app_timer_cancel(d->timer); d->timer = NULL; }
       show_trip();
-    } else show_message("No trip details");
+    } else show_message(ui_text(UI_TRIP_MISSING));
   } else if (kind == 8) {
-    char message[64] = "Trip details unavailable";
+    char message[96];
+    snprintf(message, sizeof(message), "%s", ui_text(UI_TRIP_UNAVAILABLE));
     copy_text(iter, MESSAGE_KEY_Status, message, sizeof(message));
     show_message(message);
   }
@@ -273,18 +275,18 @@ bool detail_is_open(void) { return s_detail != NULL; }
 
 bool detail_outbox_failed(void) {
   if (!s_detail || s_detail->loaded) return false;
-  show_message("Could not reach the phone\nPress Back and retry");
+  show_message(ui_text(UI_PHONE_UNREACHABLE));
   return true;
 }
 
 static void send_request(void) {
-  if (!connection_service_peek_pebble_app_connection()) { show_message("Phone disconnected"); return; }
+  if (!connection_service_peek_pebble_app_connection()) { show_message(ui_text(UI_PHONE_DISCONNECTED)); return; }
   DictionaryIterator *iter;
-  if (app_message_outbox_begin(&iter) != APP_MSG_OK || !iter) { show_message("Phone busy\nPress Back and retry"); return; }
+  if (app_message_outbox_begin(&iter) != APP_MSG_OK || !iter) { show_message(ui_text(UI_PHONE_BUSY)); return; }
   dict_write_int32(iter, MESSAGE_KEY_Command, COMMAND_DETAILS);
   dict_write_int32(iter, MESSAGE_KEY_Token, s_detail->token);
   dict_write_int32(iter, MESSAGE_KEY_Index, s_detail->index);
-  if (app_message_outbox_send() != APP_MSG_OK) show_message("Phone busy\nPress Back and retry");
+  if (app_message_outbox_send() != APP_MSG_OK) show_message(ui_text(UI_PHONE_BUSY));
 }
 
 // ---- touch --------------------------------------------------------------------------------
@@ -339,7 +341,7 @@ static void window_load(Window *window) {
   text_layer_set_text_alignment(d->message_layer, GTextAlignmentCenter);
   text_layer_set_background_color(d->message_layer, GColorClear);
   layer_add_child(root, text_layer_get_layer(d->message_layer));
-  show_message("Loading trip...");
+  show_message(ui_text(UI_LOADING_TRIP));
 }
 
 static void window_unload(Window *window) {
@@ -366,4 +368,8 @@ void detail_push(uint8_t journey_index, int32_t token) {
   window_stack_push(d->window, true);
   d->timer = app_timer_register(LOAD_TIMEOUT_MS, timed_out, NULL);
   send_request();
+}
+
+void detail_close(void) {
+  if (s_detail && window_stack_get_top_window() == s_detail->window) window_stack_pop(true);
 }

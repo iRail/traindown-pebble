@@ -1,5 +1,5 @@
-// Station-name languages currently published by iRail. Other locales use the
-// bundled default names, keeping providers without translations usable.
+// Interface languages and station-name languages published by iRail.
+// Providers without translated station names retain their default labels.
 var LANGUAGES = ['nl', 'fr', 'en', 'de'];
 var DEFAULT_LANGUAGE = 'nl';
 
